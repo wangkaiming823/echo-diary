@@ -1,4 +1,4 @@
-import {showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
+import {createHighlightHistory,showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
 import { mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
@@ -21,6 +21,7 @@ const labels = {
   profile: '我的',
   edit: '编辑记录',
 }
+let highlightHistory;
 let session,
   store,
   rows = [],
@@ -106,10 +107,10 @@ function detail(row, receipt=false) {
   const area=modal(receipt?'刚记下的日记':'日记卡')
   renderCard(area,row,updated=>detail(updated,receipt))
   if(receipt) {
-    const {cards,title,related}=recommendations(row,rows)
-    if(related && cards.length) {
+    const result=recommendations(row,rows,highlightHistory)
+    if(result.related && result.cards.length) {
       const deck=elem('div');deck.className='deck'
-      appendMemoryCards(deck,cards,detail);area.append(elem('h3',title),deck)
+      disposers.push(appendMemoryCards(deck,result,detail,highlightHistory));area.append(elem('h3',result.title),deck)
     }
   }
 }
@@ -263,6 +264,7 @@ function applySession() {
       : signedOut
         ? null
         : new DiaryStore(localName, false)
+  highlightHistory = store && createHighlightHistory(scope(), localStorage)
 }
 function enterLocal(name) {
   localStorage.setItem('echo-mode', 'local')
@@ -462,6 +464,7 @@ function navigate(target, startSealed = false) {
   }
   const active = store
   const shared = {
+    highlightHistory,
     rows,
     ...capsuleActions(active),
     onComposeCapsule: () => navigate('add', true),

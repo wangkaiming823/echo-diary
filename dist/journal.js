@@ -71,50 +71,103 @@ export function showToday(root,rows,compose) {
   $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
   $('recordToday').onclick=compose;
 }
-const shuffled = new Map();
-function randomHighlights(records) {
-  return records.map(record => {
-    if (!shuffled.has(record.id)) shuffled.set(record.id,Math.random());
-    return {record,rank:shuffled.get(record.id)};
-  }).sort((a,b)=>a.rank-b.rank).map(item=>item.record);
+// Freeze the ranking inputs for this visit. Viewing a card affects the next visit,
+// not the ordering when the user comes back from another tab.
+export function createHighlightHistory(account, storage, random = Math.random) {
+  const key = 'echo-shown/' + account;
+  let visitDay, previous, ranks;
+  function read() {
+    try { return Object.entries(JSON.parse(storage?.getItem(key) || '{}')); }
+    catch { return []; }
+  }
+  function prepare(now) {
+    if (day(now) === visitDay) return;
+    visitDay = day(now);
+    const cutoff = new Date(now);
+    cutoff.setDate(cutoff.getDate() - 7);
+    previous = new Map(read().filter(([, date]) => date >= day(cutoff) && date <= visitDay));
+    ranks = new Map();
+  }
+  return {
+    sort(cards, now) {
+      prepare(now);
+      for (const {id} of cards) if (!ranks.has(id)) ranks.set(id, random());
+      return cards.slice().sort((a,b) =>
+        Number(previous.has(a.id)) - Number(previous.has(b.id)) || ranks.get(a.id) - ranks.get(b.id));
+    },
+    shown(ids, now = Date.now()) {
+      prepare(now);
+      const cutoff = new Date(now);
+      cutoff.setDate(cutoff.getDate() - 7);
+      const dates = new Map(read().filter(([, date]) => date >= day(cutoff)));
+      for (const id of ids) dates.set(id, visitDay);
+      try { storage?.setItem(key, JSON.stringify(Object.fromEntries(dates))); } catch {}
+    },
+  };
 }
-export function recommendations(latest,rows) {
-  const cutoff=day(latest?.time??Date.now());
-  const previous=rows.filter(row=>openRecord(row)&&day(row.time)<cutoff).sort((a,b)=>b.time-a.time);
-  const happy=previous.filter(r=>r.mood===1);
-  let related=false;
-  let cards=randomHighlights(happy), title='过去的高光时刻';
-  if (latest && latest.mood>=3) {title='那些让你开心过的小事';related=true}
+function eligible(row) {
+  return openRecord(row) && (!row.openAt || row.seen);
+}
+function recordThemes(row) {
+  if (Array.isArray(row.themes)) return [...new Set(row.themes.filter(t => typeof t === 'string' && t.trim()))];
+  const content = row.content || '';
+  const terms = relatedTerms(content).filter(term => !Object.hasOwn(subjects, term));
+  if (/跑步|夜跑|晨跑|跑(?:了|完)?[零一二两三四五六七八九十百点\d.]+公里/.test(content)) terms.unshift('跑步');
+  return [...new Set(terms)];
+}
+export function recommendations(latest, rows, history, now = Date.now()) {
+  const today = day(now);
+  const cutoff = latest && day(latest.time) < today ? day(latest.time) : today;
+  const previous = rows.filter(r => eligible(r) && day(r.time) < cutoff).sort((a,b) => b.time-a.time);
   if (latest && [1,2].includes(latest.mood)) {
-    const terms=relatedTerms(latest.content || '');
-    const matches=previous.map(record=>({record, terms:relatedTerms(record.content || '')}));
-    const shared=terms.map(term=>({term,count:matches.filter(item=>item.terms.includes(term)).length})).filter(item=>item.count);
-    if (shared.length) {
-      related=true;
-      const theme=shared.sort((a,b)=>b.count-a.count)[0].term;
-      title='一路走来的「'+theme+'」';
-      cards=matches.filter(item=>item.terms.includes(theme)).slice(0,5).reverse().map(item=>item.record);
-    }
+    const candidates = previous.map(record => ({record, themes: recordThemes(record)}));
+    const matches = recordThemes(latest).map(theme => ({
+      theme, rows: candidates.filter(c => c.themes.includes(theme)).map(c => c.record),
+    })).sort((a,b) => b.rows.length - a.rows.length);
+    const match = matches[0];
+    if (match?.rows.length) return {
+      cards: match.rows.slice(0,5).reverse(), title: '一路走来的「'+match.theme+'」', related: true,
+    };
   }
-  return {cards,title,related};
+  const positive = previous.filter(r => [0,1,2].includes(r.mood));
+  const anniversary = positive.find(r => day(r.time).slice(5) === today.slice(5));
+  const others = positive.filter(r => r !== anniversary);
+  const ranked = history ? history.sort(others, now) : others;
+  const comfort = latest?.mood >= 3;
+  return {
+    cards: (anniversary ? [anniversary,...ranked] : ranked).slice(0,6),
+    anniversary, title: comfort ? '那些还不错的日子' : '过去的高光时刻',
+    related: comfort && positive.length > 0,
+  };
 }
-export function appendMemoryCards(target,cards,detail) {
-  for (const record of cards.slice(0,6)) {
-    const b=text('button',''); b.className='memory';
-    b.append(text('small',new Date(record.time).toLocaleDateString('zh-CN')),text('strong',summarize(record)),text('small',faces[record.mood]+' '+moods[record.mood]));
-    b.onclick=()=>detail(record); target.append(b);
+export function appendMemoryCards(target, result, detail, history) {
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries.filter(e => e.isIntersecting && e.intersectionRatio >= 0.5 && e.target.isConnected);
+    if (visible.length) history.shown(visible.map(e => e.target.dataset.id));
+    for (const entry of visible) observer.unobserve(entry.target);
+  }, {threshold: 0.5});
+  for (const record of result.cards) {
+    const b=text('button',''); b.className='memory'; b.dataset.id=record.id;
+    if (record === result.anniversary) {
+      const years = new Date().getFullYear() - new Date(record.time).getFullYear();
+      b.append(text('small',years === 1 ? '一年前的今天' : years+'年前的今天'));
+    }
+    b.append(text('small',new Date(record.time).toLocaleDateString('zh-CN')),text('strong',record.summary || summarize(record)),text('small',faces[record.mood]+' '+moods[record.mood]));
+    b.onclick=()=>detail(record); target.append(b); observer.observe(b);
   }
+  return () => observer.disconnect();
 }
 
-export function highlights(area,rows,compose,detail) {
-  const latest=rows.filter(r=>openRecord(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
+export function highlights(area,rows,compose,detail,history) {
+  const latest=rows.filter(r=>eligible(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
   const prompt=text('section','');prompt.className='prompt';
   prompt.append(text('h2',latest ? faces[latest.mood]+' 今天的心情 · '+moods[latest.mood] : '先说说今天的心情'));
   const note=latest ? summarize(latest) : '也可以先翻翻以前开心的日子。';
   const button=text('button',latest?'再记一条':'记录今日心情');button.onclick=compose;
   prompt.append(text('p',note),button);
-  const {cards,title}=recommendations(latest,rows),deck=text('div','');deck.className='deck';
-  appendMemoryCards(deck,cards,detail);
-  if(!cards.length) deck.append(text('p','开心的时刻记下来，往后就能在这里重温。'));
-  area.replaceChildren(prompt,text('h2',title),deck);
+  const result=recommendations(latest,rows,history),deck=text('div','');deck.className='deck';
+  const dispose=appendMemoryCards(deck,result,detail,history);
+  if(!result.cards.length) deck.append(text('p','好的时刻记下来，往后就能在这里重温。'));
+  area.replaceChildren(prompt,text('h2',result.title),deck);
+  return dispose;
 }

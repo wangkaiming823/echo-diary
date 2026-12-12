@@ -554,6 +554,7 @@ export function mountEcho(root, options = {}) {
     notice = el('div'),
     area = el('div')
   root.replaceChildren(tabs, notice, area)
+  let disposeHighlights
   let pool, pages, hint
   function newDialog(title) {
     dialog?.close()
@@ -577,7 +578,8 @@ export function mountEcho(root, options = {}) {
     const dueLabel = `✉　${due.length} 颗胶囊到时间了`
     if (dueButton.textContent !== dueLabel) dueButton.textContent = dueLabel
     if (mode === 'feed') {
-      highlights(area, rows, options.onCompose, detail)
+      disposeHighlights?.()
+      disposeHighlights = highlights(area, rows, options.onCompose, detail, options.highlightHistory)
       return
     }
     const capsules = sortNew(rows.filter((r) => r.openAt))
@@ -616,6 +618,7 @@ export function mountEcho(root, options = {}) {
     }
   }
   function layout() {
+    disposeHighlights?.()
     field?.destroy()
     field = null
     area.replaceChildren()
@@ -648,6 +651,7 @@ export function mountEcho(root, options = {}) {
       refresh()
     },
     destroy() {
+      disposeHighlights?.()
       field?.destroy()
       dialog?.close()
     },
