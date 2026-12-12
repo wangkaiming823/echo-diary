@@ -94,8 +94,8 @@ function checkedLocalRow(row) {
   if (!metadata) throw Error('日记整理字段格式无效')
   return { ...row, ...metadata }
 }
-// Fictional guest journal, oldest to newest. Each day has a diary and a letter.
-const guestMonth = [
+// Fictional guest entries, oldest to newest.
+const guestEntries = [
   [0, '窗台的薄荷', '剪下两片薄荷放进水杯，整张书桌都有清凉的味道。', '薄荷冒出第三对叶子了吗？'],
   [1, '早餐摊记住了我', '老板没等我开口就问，今天也是少辣吗。我笑了一路。', '记得把这份熟悉传给别人。'],
   [4, '发言前的十分钟', '轮到我介绍方案时手心发热，好在第一句话练过好多遍。', '下一次上台前，回来看看今天。'],
@@ -128,33 +128,81 @@ const guestMonth = [
   [0, '今天的天空', '傍晚抬头时云边亮了一圈。站在路口，安静地看完了这次绿灯。', '未来的你，抬头看看今天的天空。'],
 ]
 
+// Ten entries per calendar month; the current month stops at today.
+function sampleTime(index, now) {
+  const today = new Date(now)
+  const month = Math.floor(index / 10) - 2
+  const date = new Date(today.getFullYear(), today.getMonth() + month, 1)
+  const last = month === 0 ? today.getDate() :
+    new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  date.setDate(1 + Math.round((index % 10) * (last - 1) / 9))
+  date.setHours(9 + index % 6, (index * 7) % 60, 0, 0)
+  return Math.min(date.getTime(), now)
+}
+
+const sampleCapsules = new Map([
+  [2, 'opened'], [8, 'sealed'], [12, 'opened'],
+  [18, 'ready'], [23, 'sealed'], [28, 'sealed'],
+])
+const sampleReply = '再读到这一天，还是想把这个瞬间留下来。'
+
+function writeGuestSamples(records, existing, migrating) {
+  const now = Date.now()
+  for (const [i, [mood, title, note, letter]] of guestEntries.entries()) {
+    const time = sampleTime(i, now)
+    const base = { account: '访客', mood, media: [], seen: false }
+    const label = '示例 · ' + title
+    const content = label + '。' + note
+    const capsuleContent = '示例胶囊 · ' + title + '。' + letter
+    // v1 used random IDs. Only migrate unique, unchanged sample payloads.
+    const original = (body, summary, capsule) => {
+      const matches = existing.filter(r => r.account === '访客' && r.content === body &&
+        r.summary === summary && r.mood === mood && !r.media?.length && !!r.openAt === capsule)
+      return matches.length === 1 ? matches[0] : undefined
+    }
+    const diary = original(content, label, false)
+    if (diary) records.put({ ...diary, time })
+    else if (!migrating) records.add({ ...base, id: crypto.randomUUID(), time, summary: label, content, openAt: null })
+
+    const summary = label + '的回信'
+    const previous = original(capsuleContent, summary, true)
+    if (migrating && !previous) continue
+    if (previous && (previous.seen !== (i % 5 === 0) || (previous.reply || '') !==
+        (i % 5 === 0 ? sampleReply : '') || previous.response && previous.response !== previous.reply)) continue
+    const state = sampleCapsules.get(i)
+    if (!state) {
+      if (previous) records.delete(previous.id)
+      continue
+    }
+    const seen = state === 'opened'
+    const openAt = state === 'sealed' ? now + (1 + i % 14) * 86400000 : Math.min(time + 60000, now)
+    records.put({ ...base, id: previous?.id || crypto.randomUUID(), time, summary,
+      content: capsuleContent, openAt, seen, reply: seen ? sampleReply : '' })
+  }
+}
+
 let guestSetup
-function prepareGuestMonth() {
-  if (!guestSetup) guestSetup = transaction('readwrite', (records) => {
-    const marker = 'guest-month-samples-v1'
+function prepareGuestSamples() {
+  if (!guestSetup) guestSetup = transaction('readwrite', records => {
+    const marker = 'guest-three-month-samples-v2'
     const check = records.getKey(marker)
     check.onsuccess = () => {
       if (check.result !== undefined) return
-      const now = Date.now()
-      guestMonth.forEach(([mood, title, note, letter], i) => {
-        const day = new Date(now)
-        day.setDate(day.getDate() - (guestMonth.length - 1 - i))
-        day.setHours(9 + i % 6, (i * 7) % 60, 0, 0)
-        const time = Math.min(day.getTime(), now - 60000)
-        const base = { account: '访客', mood, media: [], seen: false }
-        const label = '示例 · ' + title
-        records.add({ ...base, id: crypto.randomUUID(), time, summary: label,
-          content: label + '。' + note, openAt: null })
-        const seen = i % 5 === 0
-        const ready = seen || i % 5 === 1
-        records.add({ ...base, id: crypto.randomUUID(), time: time + 30000,
-          summary: label + '的回信', content: '示例胶囊 · ' + title + '。' + letter,
-          openAt: ready ? time + 45000 : now + (1 + i % 14) * 86400000,
-          seen, reply: seen ? '再读到这一天，还是想把这个瞬间留下来。' : '' })
-      })
-      records.add({ id: marker })
+      const old = records.getKey('guest-month-samples-v1')
+      old.onsuccess = () => {
+        if (old.result === undefined) {
+          writeGuestSamples(records, [], false)
+          records.add({ id: marker })
+          return
+        }
+        const all = records.getAll()
+        all.onsuccess = () => {
+          writeGuestSamples(records, all.result, true)
+          records.add({ id: marker })
+        }
+      }
     }
-  }).catch((error) => { guestSetup = undefined; throw error })
+  }).catch(error => { guestSetup = undefined; throw error })
   return guestSetup
 }
 
@@ -164,7 +212,7 @@ export class DiaryStore {
     this.cloud = cloud
   }
   async list() {
-    if (!this.cloud && this.name === '访客') await prepareGuestMonth()
+    if (!this.cloud && this.name === '访客') await prepareGuestSamples()
     const records = this.cloud
       ? (await api('records')).records.map(unpack)
       : (await transaction('readonly', (store) => store.getAll())).filter(
