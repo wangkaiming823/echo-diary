@@ -166,7 +166,7 @@ export function highlights(area,rows,compose,detail,history,titleFor) {
   const prompt = text('div', '');
   prompt.className = 'echo-status';
   if (latest) {
-    prompt.append(text('strong', faces[latest.mood]+' 今天的心情 · '+moods[latest.mood]), text('span', latest.summary || summarize(latest)));
+    prompt.append(text('strong', faces[latest.mood]+' 今天的心情 · '+moods[latest.mood]));
   } else {
     const button = text('button', '记录');
     button.onclick = compose;
