@@ -1,5 +1,5 @@
 import {faces,highlights} from './journal.js'
-import {dueCapsules, inJournal, openRecord, pendingCapsuleCount} from './storage.js'
+import {dueCapsules, inJournal, openRecord} from './storage.js'
 import qrcode from './vendor/qrcode.js'
 
 const moods = [
@@ -704,6 +704,11 @@ export function mountCapsules(area, options, openCapsule) {
   }
 }
 
+export function setCapsuleBadge(badge, count) {
+  badge.textContent = count > 999 ? '999+' : String(count)
+  badge.hidden = count === 0
+}
+
 export function mountEcho(root, options = {}) {
   let rows = options.rows || []
   let mode
@@ -715,7 +720,7 @@ export function mountEcho(root, options = {}) {
   const area = el('section')
   const feed = action('高光', () => select('feed'))
   const capsules = action('胶囊', () => select('capsules'))
-  const badge = el('em', '', 'echo-pending-count')
+  const badge = el('em', '', 'echo-due-count')
   capsules.append(badge)
   badge.setAttribute('aria-hidden', 'true')
   tabs.append(feed, capsules)
@@ -740,8 +745,7 @@ export function mountEcho(root, options = {}) {
     if (mode !== next) options.onModeChange?.(next)
     render(next)
   }
-  function render(next) {
-    const due = dueCapsules(rows, isOpen)
+  function render(next, due = dueCapsules(rows, isOpen)) {
     const count = due.length
     firstDue = due[0]
     notice.hidden = !count
@@ -759,10 +763,8 @@ export function mountEcho(root, options = {}) {
         open.focus()
       }
     }
-    const pending = pendingCapsuleCount(rows, isOpen)
-    badge.textContent = pending > 999 ? '999+' : String(pending)
-    badge.hidden = !pending
-    capsules.setAttribute('aria-label', pending ? `胶囊，${pending} 颗未到期` : '胶囊')
+    setCapsuleBadge(badge, count)
+    capsules.setAttribute('aria-label', count ? `胶囊，${count} 颗到期未拆` : '胶囊')
     if (mode !== next) {
       panel?.destroy()
       area.replaceChildren()
@@ -788,10 +790,10 @@ export function mountEcho(root, options = {}) {
       select('capsules')
       panel.revealCapsule(id)
     },
-    update(next) {
+    update(next, due) {
       const firstLoad = !rows.length
       rows = next
-      render(firstLoad && !manual ? defaultMode() : mode)
+      render(firstLoad && !manual ? defaultMode() : mode, due)
     },
     destroy() { panel?.destroy(); dialog?.close() },
   }

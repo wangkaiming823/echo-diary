@@ -8,10 +8,6 @@ export const openRecord = (row) =>
 
 export const inJournal = (row) => openRecord(row) && (!row.openAt || Boolean(row.seen))
 
-export function pendingCapsuleCount(rows, isOpen = openRecord) {
-  return rows.filter(row => row.openAt && !isOpen(row)).length
-}
-
 export function dueCapsules(rows, isOpen = openRecord) {
   return rows.filter(row => row.openAt && !row.seen && isOpen(row))
     .sort((a, b) => a.openAt - b.openAt || a.time - b.time)
