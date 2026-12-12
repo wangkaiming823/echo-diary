@@ -791,14 +791,23 @@ export function mountCalendar(root, options = {}) {
     wrap.append(range)
     const days = period === 'week' ? week : monthDays(year, month)
     wrap.append(gridFor(days, grouped, showDate, period === 'week'))
-    const groups = days.map(d => ({
-      label: `${d.getDate()}日`,
-      items: grouped.get(dateKey(d)) || [],
-    }))
-    const rangeRows = groups.flatMap((g) => g.items),
+    // 本周回声固定展示最近七天。
+    const today = new Date(),
+      groups = Array.from({ length: 7 }, (_, i) => {
+        const d = shiftDay(today, i - 6)
+        return {
+          label: i === 6 ? '今天' : `${d.getDate()}日`,
+          items: grouped.get(dateKey(d)) || [],
+        }
+      })
+    const recentRows = groups.flatMap((g) => g.items),
+      recentDays = groups.filter((g) => g.items.length).length,
       high = Math.max(1, ...groups.map((g) => g.items.length))
-    const chart = el('section', undefined, 'rf-chart')
-    chart.append(el('h3', '心情趋势'))
+    const report = el('section', undefined, 'rf-chart rf-weekreport')
+    report.append(
+      el('h3', '本周回声'),
+      el('small', `${shortDay(shiftDay(today, -6))} — ${shortDay(today)}`),
+    )
     const bars = el('div', undefined, 'rf-bars')
     for (const group of groups) {
       const count = group.items.length,
@@ -818,24 +827,16 @@ export function mountCalendar(root, options = {}) {
       slot.append(b, el('small', group.label))
       bars.append(slot)
     }
-    chart.append(bars, distribution(rangeRows))
-    wrap.append(chart)
-    const weekRows = week.flatMap((d) => grouped.get(dateKey(d)) || []),
-      weekDays = week.filter((d) => grouped.has(dateKey(d))).length
-    const report = el('section', undefined, 'rf-weekreport')
-    report.append(
-      el('h3', '本周回声'),
-      el('small', `${shortDay(week[0])} — ${shortDay(week[6])}`),
-    )
-    if (weekRows.length) {
+    report.append(bars)
+    if (recentRows.length) {
       report.append(
         el(
           'p',
-          `你在 ${weekDays} 天里留下了 ${weekRows.length} 条记录，${tally(weekRows)[0][0].name}出现得最多。`,
+          `你在 ${recentDays} 天里留下了 ${recentRows.length} 条记录，${tally(recentRows)[0][0].name}出现得最多。`,
         ),
-        distribution(weekRows),
+        distribution(recentRows),
       )
-    } else report.append(el('p', '这一周还没有已打开的记录。'))
+    } else report.append(el('p', '过去七天还没有已打开的记录。'))
     wrap.append(report)
     root.replaceChildren(wrap)
   }
