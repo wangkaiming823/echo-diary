@@ -9,7 +9,6 @@ import { mountProfile } from './profile.js'
 import {
   api,
   DiaryStore,
-  DiaryIndex,
   blobData,
   moods,
   openRecord,
@@ -41,7 +40,6 @@ let panel,
   disposers = []
 let localName = localStorage.getItem('echo-account') || '访客'
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
-const index = new DiaryIndex()
 const refinedSnapshots = new WeakMap()
 const cloudScope = () => 'cloud/' + (session?.user?.id || session?.user?.name)
 const scope = () => (store?.cloud ? cloudScope() : 'device/' + localName)
@@ -327,7 +325,6 @@ function openDiary(row) {
   return openEchoCapsule(row, capsuleActions(store))
 }
 function syncUI() {
-  index.rebuild(rows)
   const count = rows.filter((r) => r.openAt && openRecord(r) && !r.seen).length
   el('badge').textContent = count
   el('badge').hidden = !count
@@ -387,7 +384,6 @@ function applySession() {
   if (el('modal').open) el('modal').close()
   editing = null
   rows = []
-  index.rebuild(rows)
   store =
     session?.user && localStorage.getItem('echo-mode') !== 'local'
       ? new DiaryStore(session.user.name, true)
@@ -582,7 +578,6 @@ function navigate(target, startSealed = false) {
     if (b.dataset.tab === target) b.setAttribute('aria-current', 'page')
     else b.removeAttribute('aria-current')
   }
-  el('search').disabled = !store
   window.scrollTo(0, 0)
   if (!store) {
     el('badge').hidden = true
@@ -716,27 +711,6 @@ function editor(root,target,active,startSealed = false) {
         syncUI()
       },
     })
-}
-el('search').onclick = () => {
-  const area = modal('搜索日记'),
-    input = elem('input'),
-    results = elem('div')
-  input.type = 'search'
-  input.placeholder = '输入日记内容'
-  input.setAttribute('aria-label', '日记关键词')
-  area.append(input, results)
-  input.focus()
-  input.oninput = () => {
-    results.replaceChildren()
-    const found = index.search(input.value)
-    if (!found.length && input.value.trim())
-      results.append(elem('p', '没有找到已打开的记录'))
-    for (const row of found) {
-      const b = button(row.summary || summarizeText(row.content), () => openDiary(row))
-      b.className = 'result'
-      results.append(b)
-    }
-  }
 }
 document.querySelectorAll('[data-tab]').forEach(
   (b) =>

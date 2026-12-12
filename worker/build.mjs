@@ -11,7 +11,7 @@ const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
   'journal.js','index.html','styles.css','app.js','compose.css','compose.js','buddy.css','buddy.js',
-  'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
+  'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
 const optional = new Set(['sw.js']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);

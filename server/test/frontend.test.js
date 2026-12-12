@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createApp } from '../app.js'
-import { DiaryIndex, DiaryStore, api, openRecord } from '../../dist/storage.js'
+import { DiaryStore, api, openRecord } from '../../dist/storage.js'
 import { analyzeMood, summarizeText } from '../../dist/compose.js'
 
 test('emotion suggestions reflect negation and later feelings', () => {
@@ -18,7 +18,7 @@ test('emotion suggestions reflect negation and later feelings', () => {
   )
 })
 
-test('frontend store writes, searches, edits, exports and deletes against the same-origin server', async (t) => {
+test('frontend store writes, edits, exports and deletes against the same-origin server', async (t) => {
   const server = createApp({
     file: ':memory:',
     dist: fileURLToPath(new URL('../../dist/', import.meta.url)),
@@ -71,12 +71,6 @@ test('frontend store writes, searches, edits, exports and deletes against the sa
   const rows = await store.list()
   const sealed = rows.find((row) => !openRecord(row))
   assert.equal(sealed.content, undefined)
-  const index = new DiaryIndex()
-  index.rebuild(rows)
-  assert.deepEqual(
-    index.search('蓝鲸').map((row) => row.id),
-    ['now'],
-  )
   const result = {
     fields: [['记下的事', ['傍晚看到了蓝鲸']]],
     themes: ['蓝鲸'],
@@ -96,9 +90,7 @@ test('frontend store writes, searches, edits, exports and deletes against the sa
   assert.equal(changed.themes, undefined)
   assert.equal(changed.summary, '')
   assert.equal(await store.patchEnrichment(saved, result), null)
-  index.rebuild(await store.list())
-  assert.equal(index.search('蓝鲸').length, 0)
-  assert.equal(index.search('海豚').length, 1)
+  assert.equal((await store.list()).find(row => row.id === saved.id).content, '傍晚看到了海豚')
   assert.equal((await store.backup()).records.length, 1)
   await store.remove(changed)
   assert.equal(await store.patchEnrichment(saved, result), null)

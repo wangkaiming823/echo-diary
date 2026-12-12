@@ -461,28 +461,6 @@
   display: grid;
   place-items: center;
 }
-.rf-year {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 16px 10px;
-}
-.rf-year h3 {
-  font-size: 14px;
-  margin: 4px 0 5px;
-}
-.rf-mini {
-  gap: 2px 0;
-}
-.rf-mini small,
-.rf-mini button {
-  font-size: 9px;
-}
-.rf-mini i {
-  width: 14px;
-  height: 14px;
-  font-size: 10px;
-}
 .rf-chart,
 .rf-weekreport {
   margin: 20px 0;

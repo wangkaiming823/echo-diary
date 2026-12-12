@@ -29,7 +29,7 @@ node server/main.js
 | --- | --- |
 | dist/compose.js | 录音、草稿、输入、情绪修正和附件 |
 | dist/reflection.js | 胶囊、回信、日历和分享卡 |
-| dist/storage.js | 本地及云端读写、备份和搜索索引 |
+| dist/storage.js | 本地及云端读写、备份和恢复 |
 | dist/profile.js | 个人资料、账号、外观和通知设置 |
 | server/ | 可独立部署的 Node 服务与集成测试 |
 | worker/ | 线上 Sites Worker、资源构建与接口测试 |
