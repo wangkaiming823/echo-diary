@@ -1,7 +1,7 @@
 import {showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
-import { mountEcho, mountCalendar } from './reflection.js'
+import { mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
 import { mountProfile } from './profile.js'
 import {
   api,
@@ -30,7 +30,7 @@ let session,
       : 'today'
 let panel,
   editing,
-  mode = 'feed',
+  mode = page === 'echo' ? 'capsules' : 'feed',
   wake,
   fetchVersion = 0,
   toastTimer,
@@ -167,6 +167,33 @@ function renderCard(parent,row,onEdit) {
       navigate('edit')
     }),
   )
+}
+function capsuleActions(active) {
+  async function patch(row, changes) {
+    if (store !== active) throw Error('账号已切换，请重新打开胶囊')
+    const saved = await active.patch(row, changes)
+    if (store === active) {
+      fetchVersion++
+      rows = rows.map((entry) => (entry.id === saved.id ? saved : entry))
+      syncUI()
+    }
+    return saved
+  }
+  return {
+    isOpen: openRecord,
+    onDetail: detail,
+    onOpen: async (row) => {
+      const current = rows.find((entry) => entry.id === row.id)
+      if (!current || !openRecord(current)) throw Error('胶囊仍在封存')
+      return current.seen ? current : patch(current, { seen: true })
+    },
+    onReply: (row, text) => patch(row, { response: text }),
+  }
+}
+function openDiary(row) {
+  if (!row.openAt) return detail(row)
+  if (el('modal').open) el('modal').close()
+  return openEchoCapsule(row, capsuleActions(store))
 }
 function syncUI() {
   index.rebuild(rows)
@@ -404,11 +431,11 @@ async function notifications(enable) {
   } else tell('页面打开时会提醒胶囊到期')
   return true
 }
-function navigate(target) {
+function navigate(target, startSealed = false) {
   if(target==='add' && store) {
     const area=modal('记一条心情')
     el('modal').classList.add('voice-sheet')
-    const composer=editor(area,'add',store)
+    const composer=editor(area,'add',store,startSealed)
     disposers.push(()=>{composer.destroy();el('modal').classList.remove('voice-sheet')})
     return
   }
@@ -436,33 +463,24 @@ function navigate(target) {
   const active = store
   const shared = {
     rows,
-    isOpen: openRecord,
-    onDetail: detail,
+    ...capsuleActions(active),
+    onComposeCapsule: () => navigate('add', true),
+    onModeChange: (next) => { mode = next },
     onCompose: ()=>navigate('add'),
     onDay: (title,records)=>{
       function showDay() {
         const area=modal(title)
         for(const original of records) {
           const row=rows.find(r=>r.id===original.id)
-          if(row && openRecord(row)) renderCard(area,row,showDay)
+          if (!row || !openRecord(row)) continue
+          renderCard(area, row, showDay)
+          if (row.openAt)
+            area.append(button(row.seen ? '重读胶囊' : '拆开胶囊', () => openDiary(row)))
         }
       }
       showDay()
     },
     initialMode: mode,
-    onOpen: async (r) => {
-      const latest = rows.find((row) => row.id === r.id)
-      if (!latest || !openRecord(latest)) throw Error('胶囊仍在封存')
-      if (latest.seen) return latest
-      const updated = await active.patch(latest, { seen: true })
-      rows = rows.map((row) => (row.id === r.id ? updated : row))
-      syncUI()
-      return updated
-    },
-    onReply: async (r, text) => {
-      await active.patch(r, { response: text })
-      await refresh()
-    },
     shareUrl: 'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/',
   }
   if (target==='today') {
@@ -507,12 +525,13 @@ function navigate(target) {
     })
   else panel=editor(root,target,active)
 }
-function editor(root,target,active) {
+function editor(root,target,active,startSealed = false) {
     const record = target === 'edit' ? editing : null
     const externalAI = !!(store.cloud && session.aiEnabled && prefs().ai)
     return mountComposer(root, {
       account: scope(),
       mode: target,
+      startSealed,
       record,
       lang: prefs().lang,
       onCancel: () => navigate('echo'),
@@ -566,7 +585,7 @@ el('search').onclick = () => {
     if (!found.length && input.value.trim())
       results.append(elem('p', '没有找到已打开的记录'))
     for (const row of found) {
-      const b = button(summarizeText(row.content), () => detail(row))
+      const b = button(summarizeText(row.content), () => openDiary(row))
       b.className = 'result'
       results.append(b)
     }
@@ -579,7 +598,6 @@ document.querySelectorAll('[data-tab]').forEach(
         tell('请先完成当前录入')
         return
       }
-      mode = 'feed'
       navigate(b.dataset.tab)
     }),
 )

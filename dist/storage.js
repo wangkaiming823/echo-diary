@@ -115,10 +115,18 @@ export class DiaryStore {
           })
         ).record,
       )
-    return this.save(
-      { ...row, ...fields, reply: fields.response ?? row.reply },
-      true,
-    )
+    let updated
+    await transaction('readwrite', (store) => {
+      const read = store.get(row.id)
+      read.onsuccess = () => {
+        const current = read.result
+        if (!current || current.account !== this.name || !openRecord(current)) return
+        updated = { ...current, ...fields, reply: fields.response ?? current.reply }
+        store.put(updated)
+      }
+    })
+    if (!updated) throw Error('这条记录暂时无法修改。')
+    return updated
   }
   async remove(row) {
     if (this.cloud)

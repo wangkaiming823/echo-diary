@@ -93,58 +93,75 @@ function diaryButton(row, click) {
   return button
 }
 
+const emptyCapsule = { id: Symbol('empty capsule'), mood: 0 }
+
 // The same buttons and bodies stay in the field across data refreshes.
 function capsuleField(container, activate) {
   let bodies = [],
     animation = 0,
     previous = 0,
     width = 0,
-    height = 0
+    height = 0,
+    destroyed = false
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+  function squash(body, speed, axis) {
+    if (reduced.matches || speed <= 12) return
+    const impact = axis * Math.min(speed, 320) * 0.007
+    body.spring = clamp(body.spring - impact, -2.4, 2.4)
+  }
   function constrain(body) {
     const { r } = body
-    if (body.x < r || body.x > width - r) body.vx *= -0.8
-    if (body.y < r || body.y > height - r) body.vy *= -0.8
+    if ((body.x < r && body.vx < 0) || (body.x > width - r && body.vx > 0))
+      squash(body, Math.abs(body.vx), 1)
+    if ((body.y < r && body.vy < 0) || (body.y > height - r && body.vy > 0))
+      squash(body, Math.abs(body.vy), -1)
+    if (body.x < r) body.vx = Math.abs(body.vx) * 0.92
+    if (body.x > width - r) body.vx = -Math.abs(body.vx) * 0.92
+    if (body.y < r) body.vy = Math.abs(body.vy) * 0.92
+    if (body.y > height - r) body.vy = -Math.abs(body.vy) * 0.92
     body.x = clamp(body.x, r, width - r)
     body.y = clamp(body.y, r, height - r)
   }
   function resolve(a, b) {
-    const dx = b.x - a.x || 0.001,
+    const dx = b.x - a.x,
       dy = b.y - a.y,
       dist = Math.hypot(dx, dy)
-    const overlap = a.r + b.r - dist - 2
+    const overlap = a.r + b.r - dist
     if (overlap <= 0 || (a.held && b.held)) return
-    const nx = dx / dist,
-      ny = dy / dist
-    const share = a.held ? 0 : b.held ? 1 : 0.5
+    const nx = dist ? dx / dist : 1,
+      ny = dist ? dy / dist : 0
+    // Mass follows visible area; a held capsule follows the pointer exactly.
+    const inverseA = a.held ? 0 : 1 / (a.r * a.r)
+    const inverseB = b.held ? 0 : 1 / (b.r * b.r)
+    const share = inverseA / (inverseA + inverseB)
     a.x -= nx * overlap * share
     a.y -= ny * overlap * share
     b.x += nx * overlap * (1 - share)
     b.y += ny * overlap * (1 - share)
     const speed = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
     if (speed > 0) {
-      if (!a.held) {
-        a.vx -= speed * nx
-        a.vy -= speed * ny
-      }
-      if (!b.held) {
-        b.vx += speed * nx
-        b.vy += speed * ny
-      }
+      const impulse = speed * 1.88
+      squash(a, speed, nx * nx - ny * ny)
+      squash(b, speed, nx * nx - ny * ny)
+      a.vx -= impulse * share * nx
+      a.vy -= impulse * share * ny
+      b.vx += impulse * (1 - share) * nx
+      b.vy += impulse * (1 - share) * ny
     }
   }
   function layout(dt = 0, clock = 0) {
-    for (const [i, b] of bodies.entries()) {
+    if (!width || !height) return
+    for (const b of bodies) {
       if (!b.held && dt) {
-        b.vx +=
-          Math.sin(clock * 0.00045 + i * 4) * dt * 6 +
-          (width / 2 - b.x) * dt * 0.08
-        b.vy +=
-          Math.cos(clock * 0.00035 + i * 2) * dt * 5 +
-          (height * 0.64 - b.y) * dt * 0.08
-        b.vx = clamp(b.vx, -70, 70) * Math.exp(-dt * 0.65)
-        b.vy = clamp(b.vy, -70, 70) * Math.exp(-dt * 0.65)
+        // After a throw or collision, ease back to a gentle cruising speed.
+        const speed = Math.hypot(b.vx, b.vy)
+        const heading = speed > 0.1 ? Math.atan2(b.vy, b.vx) : b.phase
+        const course = heading + Math.sin(clock * 0.00055 + b.phase) * dt * 0.2
+        const nextSpeed =
+          b.cruise + (Math.min(speed, 420) - b.cruise) * Math.exp(-dt * 0.9)
+        b.vx = Math.cos(course) * nextSpeed
+        b.vy = Math.sin(course) * nextSpeed
         b.x += b.vx * dt
         b.y += b.vy * dt
       }
@@ -156,27 +173,47 @@ function capsuleField(container, activate) {
         constrain(bodies[i])
       }
     }
-    for (const b of bodies)
-      b.node.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px)`
+    for (const b of bodies) {
+      b.node.style.transform = `translate3d(${b.x - b.r}px, ${b.y - b.r}px, 0)`
+      if (reduced.matches) continue
+      const lean = clamp(b.vx / 12, -9, 9)
+      b.lean += (lean - b.lean) * (1 - Math.exp(-9 * dt))
+      b.spring -= (125 * b.squeeze + 10 * b.spring) * dt
+      b.squeeze = clamp(b.squeeze + b.spring * dt, -0.13, 0.13)
+      b.skin.style.transform =
+        `rotate(${b.lean.toFixed(2)}deg) scale(${(1 + b.squeeze).toFixed(4)}, ${(1 - b.squeeze).toFixed(4)})`
+    }
   }
   function tick(now) {
-    animation = 0
     layout(Math.min(0.035, (now - previous) / 1000), now)
     previous = now
-    if (!document.hidden && !reduced.matches && bodies.length)
-      animation = requestAnimationFrame(tick)
+    animation = requestAnimationFrame(tick)
   }
-  function start() {
-    cancelAnimationFrame(animation)
-    previous = performance.now()
-    layout()
-    if (!reduced.matches && !document.hidden && bodies.length)
+  function syncAnimation() {
+    const visible = width && height && !document.hidden
+    if (destroyed || !visible || reduced.matches || !bodies.length) {
+      cancelAnimationFrame(animation)
+      animation = 0
+      if (reduced.matches) {
+        for (const b of bodies) {
+          b.lean = b.squeeze = b.spring = 0
+          b.skin.style.transform = 'none'
+        }
+      }
+    } else if (!animation) {
+      previous = performance.now()
       animation = requestAnimationFrame(tick)
+    }
   }
   function resize() {
+    const oldWidth = width,
+      oldHeight = height
     width = container.clientWidth
     height = container.clientHeight
-    if (!width || !height) return
+    if (!width || !height) {
+      syncAnimation()
+      return
+    }
     const totalArea = bodies.reduce(
       (sum, b) => sum + Math.PI * b.base * b.base,
       0,
@@ -186,33 +223,56 @@ function capsuleField(container, activate) {
       Math.sqrt((width * height * 0.51) / Math.max(1, totalArea)),
     )
     for (const b of bodies) {
-      b.r = Math.max(15, Math.min(width / 2, height / 2, b.base * scale))
+      b.r = Math.min(width / 2, height / 2, b.base * scale)
       b.node.style.width = b.node.style.height = `${b.r * 2}px`
+      if (b.x === null) {
+        b.x = b.r + Math.random() * (width - 2 * b.r)
+        b.y = b.r + Math.random() * (height - 2 * b.r)
+      } else if (!b.held && oldWidth && oldHeight) {
+        b.x *= width / oldWidth
+        b.y *= height / oldHeight
+      }
     }
     layout()
+    syncAnimation()
   }
   const observer = new ResizeObserver(resize)
   observer.observe(container)
-  document.addEventListener('visibilitychange', start)
-  reduced.addEventListener('change', start)
-  function make(row, i) {
+  document.addEventListener('visibilitychange', syncAnimation)
+  reduced.addEventListener('change', syncAnimation)
+  function make(row) {
     const node = el('button', undefined, 'rf-capsule')
     node.type = 'button'
-    const face = el('b'),
+    const skin = el('span', undefined, 'rf-skin'),
+      face = el('span', undefined, 'rf-face'),
       stamp = el('small')
-    node.append(face, stamp)
+    face.append(
+      el('i', undefined, 'rf-eye'),
+      el('i', undefined, 'rf-eye'),
+      el('i', undefined, 'rf-mouth'),
+    )
+    skin.setAttribute('aria-hidden', 'true')
+    skin.append(face, stamp)
+    node.append(skin)
     container.append(node)
+    const phase = Math.random() * 2 * Math.PI
+    const cruise = 27 + Math.random() * 18
     const body = {
       node,
       row,
-      face,
+      skin,
       stamp,
       base: 40,
       r: 36,
-      x: (0.13 + ((i * 0.618) % 0.73)) * (container.clientWidth || 320),
-      y: (0.18 + ((i * 0.41) % 0.6)) * (container.clientHeight || 360),
-      vx: 5,
-      vy: 4,
+      phase,
+      cruise,
+      x: null,
+      y: null,
+      vx: Math.cos(phase) * cruise,
+      vy: Math.sin(phase) * cruise,
+      lean: 0,
+      spring: 0,
+      squeeze: 0,
       held: false,
     }
     let handle = null,
@@ -228,23 +288,53 @@ function capsuleField(container, activate) {
         y: ev.clientY,
         bx: body.x,
         by: body.y,
+        time: ev.timeStamp,
       }
     })
     node.addEventListener('pointermove', (ev) => {
       if (handle?.id !== ev.pointerId) return
       const dx = ev.clientX - handle.x,
         dy = ev.clientY - handle.y
-      if (Math.hypot(dx, dy) > 5) moved = true
-      body.x = handle.bx + dx
-      body.y = handle.by + dy
-      body.vx = 0
-      body.vy = 0
+      if (!moved && Math.hypot(dx, dy) < 5) return
+      moved = true
+      body.node.dataset.dragging = 'true'
+      const toX = clamp(handle.bx + dx, body.r, width - body.r)
+      const toY = clamp(handle.by + dy, body.r, height - body.r)
+      const travelX = toX - body.x,
+        travelY = toY - body.y
+      const elapsed = Math.max(0.008, (ev.timeStamp - handle.time) / 1000)
+      handle.time = ev.timeStamp
+      body.vx = clamp(travelX / elapsed, -300, 300)
+      body.vy = clamp(travelY / elapsed, -300, 300)
+      // Sweep the held body through fast pointer moves so it cannot skip neighbours.
+      const steps = Math.max(
+        1,
+        Math.ceil(Math.hypot(travelX, travelY) / body.r),
+      )
+      for (let step = 0; step < steps; step++) {
+        body.x += travelX / steps
+        body.y += travelY / steps
+        for (const other of bodies) {
+          if (body !== other) resolve(body, other)
+        }
+      }
       layout()
     })
-    node.addEventListener('lostpointercapture', () => {
+    function release(ev) {
+      if (handle?.id !== ev.pointerId) return
+      const cancelled = ev.type !== 'pointerup'
+      if (cancelled) moved = true
+      if (moved && (cancelled || ev.timeStamp - handle.time > 100)) {
+        body.vx = 0
+        body.vy = 0
+      }
       handle = null
       body.held = false
-    })
+      delete body.node.dataset.dragging
+    }
+    node.addEventListener('pointerup', release)
+    node.addEventListener('pointercancel', release)
+    node.addEventListener('lostpointercapture', release)
     node.onclick = (ev) => {
       if (ev.detail === 0 || !moved) activate(body.row)
       moved = false
@@ -254,8 +344,10 @@ function capsuleField(container, activate) {
   return {
     update(rows, isOpen) {
       const existing = new Map(bodies.map((b) => [b.row.id, b]))
-      bodies = rows.map((row, i) => {
-        const b = existing.get(row.id) || make(row, i)
+      let resizeNeeded = bodies.length !== rows.length
+      bodies = rows.map((row) => {
+        const b = existing.get(row.id) || make(row)
+        if (!existing.has(row.id)) resizeNeeded = true
         existing.delete(row.id)
         b.row = row
         const length = Number(
@@ -266,34 +358,188 @@ function capsuleField(container, activate) {
             20,
         )
         const mood = moodOf(row)
-        b.base =
-          34 +
-          Math.min(20, Math.sqrt(Math.max(0, length)) * 2) +
-          [0, 4, 2, 1, 3, 0][moods.indexOf(mood)]
-        b.face.textContent = mood.face
-        b.stamp.textContent = isOpen(row)
-          ? '拆开'
-          : shortDay(new Date(row.openAt))
-        b.node.style.setProperty('--mood', mood.color)
-        b.node.dataset.shape = String(moods.indexOf(mood) % 3)
-        b.node.setAttribute(
-          'aria-label',
-          isOpen(row)
-            ? `${mood.name}胶囊，可打开`
-            : `${mood.name}胶囊，${shortDay(new Date(row.openAt))}打开`,
-        )
+        const moodIndex = moods.indexOf(mood)
+        const base = row === emptyCapsule
+          ? 83
+          : 47 +
+            Math.min(26, Math.sqrt(Math.max(0, length)) * 2.6) +
+            [0, 4, 2, 1, 3, 0][moodIndex]
+        if (b.base !== base) resizeNeeded = true
+        b.base = base
+        let state, stamp, label
+        if (row === emptyCapsule) {
+          state = 'preview'
+          stamp = '写一颗胶囊'
+          label = '写第一颗胶囊'
+        } else if (isOpen(row)) {
+          state = row.seen ? 'opened' : 'ready'
+          stamp = row.seen ? '重读' : '拆开'
+          label = `${mood.name}胶囊，可${row.seen ? '重读' : '打开'}`
+        } else {
+          state = 'sealed'
+          stamp = shortDay(new Date(row.openAt))
+          label = `${mood.name}胶囊，${stamp}打开`
+        }
+        if (b.stamp.textContent !== stamp) b.stamp.textContent = stamp
+        if (b.node.dataset.mood !== String(moodIndex)) {
+          b.node.dataset.mood = String(moodIndex)
+          b.node.style.setProperty('--mood', mood.color)
+          b.node.dataset.shape = String(moodIndex % 3)
+        }
+        if (b.node.dataset.state !== state) b.node.dataset.state = state
+        if (b.node.getAttribute('aria-label') !== label)
+          b.node.setAttribute('aria-label', label)
         return b
       })
       for (const b of existing.values()) b.node.remove()
-      resize()
-      start()
+      if (resizeNeeded) resize()
     },
     destroy() {
-      cancelAnimationFrame(animation)
+      destroyed = true
+      syncAnimation()
       observer.disconnect()
-      document.removeEventListener('visibilitychange', start)
-      reduced.removeEventListener('change', start)
+      document.removeEventListener('visibilitychange', syncAnimation)
+      reduced.removeEventListener('change', syncAnimation)
     },
+  }
+}
+
+function showLetter(box, record, firstOpening, options) {
+  const mood = moodOf(record)
+  const frame = el('div', undefined, 'rf-letter-frame')
+  frame.style.setProperty('--mood', mood.color)
+  const letter = el('div', undefined, 'rf-letter')
+  const past = el('section', undefined, 'rf-past')
+  const heading = el('div', undefined, 'rf-letter-heading')
+  const date = new Date(record.time)
+  heading.append(el('h3', '当时的我'))
+  if (Number.isFinite(date.getTime())) {
+    const stamp = el('time', date.toLocaleDateString('zh-CN'))
+    stamp.dateTime = date.toISOString()
+    heading.append(stamp)
+  }
+  past.append(
+    heading,
+    el('small', mood.name, 'rf-letter-mood'),
+    el('p', record.content || summary(record), 'rf-letter-body'),
+  )
+  if (options.onDetail)
+    past.append(action('查看或编辑完整记录', () => {
+      box.close()
+      options.onDetail(record)
+    }, 'rf-letter-link'))
+
+  const present = el('section', undefined, 'rf-present')
+  const responseHeading = el('h3', '现在的我')
+  const response = el('div', undefined, 'rf-response')
+  const status = el('p', undefined, 'rf-reply-status')
+  status.setAttribute('role', 'status')
+  present.append(responseHeading, response, status)
+  let savedText = record.reply ?? record.response ?? ''
+  function renderReply(editing, focus = false) {
+    response.replaceChildren()
+    if (!editing) {
+      if (savedText) response.append(el('p', savedText, 'rf-letter-body'))
+      if (options.onReply) {
+        const edit = action('编辑回应', () => {
+          status.textContent = ''
+          renderReply(true, true)
+        }, 'rf-letter-link')
+        response.append(edit)
+        if (focus) edit.focus()
+      }
+      return
+    }
+    const input = el('textarea')
+    input.maxLength = 2000
+    input.rows = 3
+    input.placeholder = '今天想对那时的自己说什么？'
+    input.setAttribute('aria-label', '现在的我')
+    input.value = savedText
+    const save = action('保存回应', async () => {
+      const text = input.value.trim()
+      if (save.disabled) return
+      save.disabled = true
+      input.readOnly = true
+      status.textContent = '正在保存…'
+      try {
+        const updated = await options.onReply(record, text)
+        if (!box.open) return
+        record = updated || { ...record, reply: text }
+        savedText = record.reply ?? record.response ?? text
+        renderReply(!savedText, true)
+        status.textContent = '回应已保存'
+      } catch (error) {
+        if (!box.open) return
+        input.readOnly = false
+        save.disabled = false
+        status.textContent = error?.message || '回应未保存，请重试。'
+      }
+    }, 'rf-primary')
+    save.disabled = true
+    input.addEventListener('input', () => {
+      save.disabled = input.value.trim() === savedText
+      status.textContent = ''
+    })
+    response.append(input, save)
+    if (focus) input.focus()
+  }
+  renderReply(!savedText && Boolean(options.onReply))
+  letter.append(past, present)
+  frame.append(letter)
+  box.append(frame)
+  if (
+    !firstOpening ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) return
+
+  const seal = el('div', undefined, 'rf-unseal')
+  seal.setAttribute('aria-hidden', 'true')
+  const capsule = el('div', undefined, 'rf-unseal-capsule')
+  capsule.append(
+    el('i', undefined, 'rf-unseal-paper'),
+    el('i', undefined, 'rf-unseal-left'),
+    el('i', undefined, 'rf-unseal-right'),
+  )
+  seal.append(capsule)
+  frame.append(seal)
+  letter.inert = true
+  // A cancelled animation (for example after Escape) settles here as well.
+  const animations = seal.getAnimations?.() || []
+  Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    seal.remove()
+    letter.inert = false
+  })
+}
+
+export async function openEchoCapsule(row, options, newDialog = modal) {
+  const isOpen = options.isOpen || defaultOpen
+  if (!isOpen(row)) {
+    newDialog('封存中').append(
+      el(
+        'p',
+        `这颗胶囊将在 ${new Date(row.openAt).toLocaleString('zh-CN')} 打开。`,
+      ),
+    )
+    return
+  }
+  const firstOpening = !row.seen
+  const box = newDialog('来自过去的回声')
+  const busy = el('p', '正在打开胶囊…', 'rf-muted')
+  busy.setAttribute('role', 'status')
+  box.append(busy)
+  try {
+    const fresh = await options.onOpen?.(row)
+    if (!box.open) return
+    const record = fresh?.id ? fresh : row
+    if (!isOpen(record)) {
+      busy.textContent = '胶囊仍在封存中。'
+      return
+    }
+    showLetter(box, record, firstOpening, options)
+    busy.remove()
+  } catch {
+    if (box.open) busy.textContent = '暂时无法打开，请重试。'
   }
 }
 
@@ -302,82 +548,22 @@ export function mountEcho(root, options = {}) {
     mode = options.initialMode || 'feed',
     page = 0,
     field,
-    dialog,
-    destroyed = false
+    dialog
   const isOpen = options.isOpen || defaultOpen
   const tabs = el('div'),
     notice = el('div'),
     area = el('div')
   root.replaceChildren(tabs, notice, area)
-  let pool, pages
+  let pool, pages, hint
   function newDialog(title) {
     dialog?.close()
     dialog = modal(title)
     return dialog
   }
-  async function openCapsule(row) {
-    if (!isOpen(row)) {
-      newDialog('封存中').append(
-        el(
-          'p',
-          `这颗胶囊将在 ${new Date(row.openAt).toLocaleString('zh-CN')} 打开。`,
-        ),
-      )
-      return
-    }
-    const box = newDialog('来自过去的回声')
-    try {
-      const fresh = await options.onOpen?.(row)
-      if (!box.open || destroyed) return
-      const record = fresh?.id ? fresh : row
-      if (!isOpen(record)) {
-        box.append(el('p', '胶囊仍在封存中。'))
-        return
-      }
-      const note = el('section', undefined, 'rf-note')
-      note.style.setProperty('--mood', moodOf(record).color)
-      note.append(
-        el('small', `${shortDay(new Date(record.time))} · 当时的我`),
-        el('p', record.content || summary(record)),
-      )
-      if (options.onDetail)
-        note.append(
-          action('查看或编辑完整记录', () => {
-            box.close()
-            options.onDetail(record)
-          }),
-        )
-      box.append(note)
-      const label = el('label', '现在的我'),
-        input = el('textarea')
-      input.value = record.reply || ''
-      input.maxLength = 2000
-      input.placeholder = '今天想对那时的自己说什么？'
-      label.append(input)
-      box.append(label)
-      const status = el('p', undefined, 'rf-muted')
-      status.setAttribute('role', 'status')
-      if (options.onReply) {
-        const save = action(
-          '保存回应',
-          async () => {
-            save.disabled = true
-            try {
-              await options.onReply(record, input.value.trim())
-              box.close()
-            } catch {
-              status.textContent = '回应未保存，请重试。'
-              save.disabled = false
-            }
-          },
-          'rf-primary',
-        )
-        box.append(save, status)
-      } else input.readOnly = true
-    } catch {
-      if (box.open) box.append(el('p', '暂时无法打开，请重试。'))
-    }
-  }
+  const openCapsule = (row) => openEchoCapsule(row, options, newDialog)
+  let firstDue
+  const dueButton = action('', () => openCapsule(firstDue), 'rf-notice')
+  notice.append(dueButton)
   function detail(row) {
     if (row.openAt) openCapsule(row)
     else if (options.onDetail) options.onDetail(row)
@@ -386,26 +572,31 @@ export function mountEcho(root, options = {}) {
   function refresh() {
     const available = sortNew(rows.filter(isOpen))
     const due = available.filter((r) => r.openAt && !r.seen)
-    notice.replaceChildren()
-    if (due.length)
-      notice.append(
-        action(
-          `✉　${due.length} 颗胶囊到时间了`,
-          () => openCapsule(due[0]),
-          'rf-notice',
-        ),
-      )
+    firstDue = due[0]
+    notice.hidden = !due.length
+    const dueLabel = `✉　${due.length} 颗胶囊到时间了`
+    if (dueButton.textContent !== dueLabel) dueButton.textContent = dueLabel
     if (mode === 'feed') {
-      highlights(area,rows,options.onCompose,options.onDetail)
+      highlights(area, rows, options.onCompose, detail)
       return
     }
     const capsules = sortNew(rows.filter((r) => r.openAt))
     page = Math.max(0, Math.min(page, Math.ceil(capsules.length / 32) - 1))
-    field.update(capsules.slice(page * 32, (page + 1) * 32), isOpen)
-    pool.hidden = !capsules.length
+    const preview = !capsules.length && Boolean(options.onComposeCapsule)
+    pool.hidden = !capsules.length && !preview
+    field.update(
+      preview ? [emptyCapsule] : capsules.slice(page * 32, (page + 1) * 32),
+      isOpen,
+    )
+    hint.hidden = pool.hidden
+    const instruction = preview
+      ? '拖动试试，轻点写下第一颗胶囊。'
+      : '拖动胶囊，轻点查看。'
+    if (hint.textContent !== instruction) hint.textContent = instruction
     pages.replaceChildren()
     if (!capsules.length) {
-      pages.append(el('p', '封存一段心情，让未来的自己来拆。', 'rf-empty'))
+      if (!preview)
+        pages.append(el('p', '封存一段心情，让未来的自己来拆。', 'rf-empty'))
       return
     }
     if (capsules.length > 32) {
@@ -428,15 +619,26 @@ export function mountEcho(root, options = {}) {
     field?.destroy()
     field = null
     area.replaceChildren()
-    tabs.replaceChildren(action(mode === 'capsules' ? '返回高光回声' : '查看时间胶囊', () => {
-      mode=mode==='capsules'?'feed':'capsules'; layout()
-    },'compose-link'))
+    const toggle = action(
+      mode === 'capsules' ? '返回高光回声' : '查看时间胶囊',
+      () => {
+        mode = mode === 'capsules' ? 'feed' : 'capsules'
+        options.onModeChange?.(mode)
+        layout()
+      },
+      'compose-link',
+    )
+    tabs.replaceChildren(toggle)
     if (mode === 'capsules') {
       pool = el('div', undefined, 'rf-pool')
       pages = el('div', undefined, 'rf-pager')
-      area.append(pool, pages)
-      field = capsuleField(pool, openCapsule)
-    }
+      hint = el('p', undefined, 'rf-field-hint')
+      area.append(pool, hint, pages)
+      field = capsuleField(pool, (row) =>
+        row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row),
+      )
+      area.after(notice)
+    } else area.before(notice)
     refresh()
   }
   layout()
@@ -446,7 +648,6 @@ export function mountEcho(root, options = {}) {
       refresh()
     },
     destroy() {
-      destroyed = true
       field?.destroy()
       dialog?.close()
     },

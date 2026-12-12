@@ -157,7 +157,7 @@ export function mountComposer(root, options) {
   let attachments = [...(record?.media || [])]
   let manualMood = Number.isInteger(record?.mood) ? record.mood : null
   let summary = record?.summary || ''
-  let sealed = false
+  let sealed = Boolean(options.startSealed)
   let busy = false
   let dirty = false
   let alive = true
@@ -681,6 +681,7 @@ export function mountComposer(root, options) {
       if (!alive || !draft) return
       ;({ content, manualMood, sealed, duration, customDate, summary, noteID } =
         draft)
+      if (options.startSealed) sealed = true
       attachments = draft.media || []
       status.textContent = '已恢复本设备上的草稿'
     })
