@@ -20,27 +20,6 @@
   opacity: 0.58;
   cursor: wait;
 }
-.compose-intro {
-  display: grid;
-  place-items: center;
-  min-height: clamp(140px, 28vh, 244px);
-}
-.echo-plush {
-  background: url('./plush-rabbit.png') 0 0 / 400% 200% no-repeat;
-  width: clamp(146px, 43vw, 210px);
-  aspect-ratio: 1;
-  animation: plush-breathe 4.8s ease-in-out infinite;
-}
-@keyframes plush-breathe {
-  50% {
-    transform: translateY(-3px) rotate(1deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .echo-plush {
-    animation: none;
-  }
-}
 .voice-controls {
   text-align: center;
   margin: 14px 0 22px;
