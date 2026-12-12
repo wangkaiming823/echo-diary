@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {recommendations, extractedFields} from '../../dist/journal.js'
+import {createHighlightHistory, recommendations, extractedFields} from '../../dist/journal.js'
 const noon=(d)=>new Date(2026,11,d,12).getTime()
 const saved=(id,d,mood,content,extra={})=>({id,time:noon(d),mood,content,...extra})
 const history=[
@@ -27,4 +27,65 @@ test('structured entries quote the speaker and omit unmentioned fields',()=>{
     ['记下的事',['跑完五公里。']],['当时的感受',['我觉得开心。']],['接下来的打算',['明天打算休息。']],
   ])
   assert.deepEqual(extractedFields(''),[])
+})
+
+test('highlights include all three positive moods and only opened past memories', () => {
+  const now = noon(10)
+  const rows = [
+    saved('calm',4,0,'晚霞'), saved('happy',5,1,'散步'), saved('excited',6,2,'旅行'),
+    saved('sad',7,3,'想家'), saved('today',10,1,'今天'), saved('later',11,1,'明天'),
+    saved('due',2,1,'未拆',{openAt:noon(8),seen:false,locked:false}),
+    saved('opened',1,0,'已拆',{openAt:noon(8),seen:true,locked:false}),
+  ]
+  for (const mood of [null,0,1,2,3,4,5]) {
+    const latest = mood === null ? null : saved('latest',10,mood,'量子纠缠',{themes:[]})
+    const result = recommendations(latest,rows,null,now)
+    assert.deepEqual(result.cards.map(r=>r.id).sort(), ['calm','excited','happy','opened'])
+    assert.equal(result.title, mood >= 3 ? '那些还不错的日子' : '过去的高光时刻')
+  }
+})
+
+test('themes take precedence; growth shows the five most recent matches in chronological order', () => {
+  const rows = Array.from({length:6}, (_,i)=>saved(String(i),i+1,3,'完成训练',{themes:['跑步']}))
+  rows.push(saved('dinner',7,1,'和跑步小组聚餐',{themes:['聚餐']}))
+  const current = saved('now',10,2,'五公里',{themes:['跑步']})
+  const result = recommendations(current,rows,null,noon(10))
+  assert.equal(result.title,'一路走来的「跑步」')
+  assert.deepEqual(result.cards.map(r=>r.id),['1','2','3','4','5'])
+  const legacy = recommendations(saved('now',10,1,'跑完五公里'),[
+    saved('run',3,1,'昨天夜跑'), saved('meal',5,1,'聚餐'),
+  ],null,noon(10))
+  assert.deepEqual(legacy.cards.map(r=>r.id),['run'])
+})
+
+test('anniversary pins the most recent qualifying year and last entry of that day', () => {
+  const rows = [
+    {id:'old',time:new Date(2022,11,10,12).getTime(),mood:1},
+    {id:'am',time:new Date(2025,11,10,8).getTime(),mood:2},
+    {id:'pm',time:new Date(2025,11,10,19).getTime(),mood:0},
+    {id:'late',time:new Date(2025,11,10,23).getTime(),mood:5},
+    ...Array.from({length:8},(_,i)=>saved(String(i),i+1,1,'过去')),
+  ]
+  const result = recommendations(null,rows,null,noon(10))
+  assert.equal(result.anniversary.id,'pm')
+  assert.equal(result.cards[0].id,'pm')
+  assert.equal(result.cards.length,6)
+})
+
+test('only seen cards are deprioritized across visits, isolated per account; seven-day window expires', () => {
+  const store = new Map()
+  const storage = {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value)}
+  const visit = account => createHighlightHistory(account,storage,()=>0.5)
+  const rows = Array.from({length:9},(_,i)=>saved(String(i),1,1,'以前'))
+  const pick = (visit,d) => recommendations(null,rows,visit,noon(d)).cards.map(r=>r.id)
+  const first = visit('a')
+  const cards = pick(first,10)
+  first.shown(cards.slice(0,2),noon(10))
+  assert.deepEqual(pick(first,10),cards)
+  assert.deepEqual(pick(visit('a'),11),['2','3','4','5','6','7'])
+  assert.deepEqual(pick(visit('b'),11),cards)
+  assert.deepEqual(pick(visit('a'),17),['2','3','4','5','6','7'])
+  assert.deepEqual(pick(visit('a'),18),cards)
+  first.shown(rows.map(r=>r.id),noon(10))
+  assert.equal(pick(visit('a'),11).length,6)
 })
