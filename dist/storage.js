@@ -128,6 +128,48 @@ const guestEntries = [
   [0, '今天的天空', '傍晚抬头时云边亮了一圈。站在路口，安静地看完了这次绿灯。', '未来的你，抬头看看今天的天空。'],
 ]
 
+const diaryCopy = [
+  ["搬进来第一顿", "碗还封在纸箱里，我俩蹲在厨房门口，用外卖盒分了一碗馄饨。阿陶把最后一个夹给我，说算她送的乔迁礼。"],
+  ["楼下那家蛋饼", "老板问加不加脆皮，我没听懂，跟着前面的人点了头。走到车站才咬第一口，差点回去再买一个。"],
+  ["开场白写在手上", "第一次给隔壁组讲改版。怕开头卡住，把「先看旧版」写在左手心。轮到我时手都汗湿了，好在那四个字还认得出。"],
+  ["借书卡办好了", "新家附近的图书馆要自带袋子。我抱着三本书走回来，一路都在想下次能不能抢到窗边那个插座。"],
+  ["一只袜子也懒得找", "回来换衣服，发现晾衣架上只剩一只灰袜子。算了，明早穿两只不一样的也没人看见。"],
+  ["买多了的葡萄", "阿陶临时要加班，没来吃饭。我已经洗了一大碗葡萄，一边看剧一边吃，片尾出来了还剩半碗。"],
+  ["妈也唱错这一句", "公交上听到小时候那首歌，顺手发给我妈。她回了段语音，还是把「路口」唱成「渡口」。我戴着耳机笑出了声。"],
+  ["雨停前的十三分钟", "在修鞋摊门口躲雨。师傅也没招呼我，就把挡路的小板凳往里挪了挪。坐了十三分钟，看他给一只靴子换完后跟。"],
+  ["第一盘盐面包", "外面已经上色，我怕烤焦就提前出炉了。掰开一看中间还是黏的。阿陶挑了个最扁的，说这个熟，真的给吃完了。"],
+  ["漏掉一张流程图", "邮件发出去才想起附件少了一张图。盯着撤回按钮看了半天，最后老老实实补了一封。人家只回了两个字：收到。"],
+  ["橘猫肯挪窝了", "楼下橘猫占着长椅正中央。我刚坐到边上，它挪了半个身位，又把爪子搭在我包上。行吧，包借你。"],
+  ["坐过了一站", "耳机没电，靠着车窗眯了一会儿。醒来发现车已经过站，只好走回来。便利店的关东煮只剩两块萝卜，都买了。"],
+  ["那张蓝色的票根", "拆最后一箱书，掉出来一张蓝票，是以前跟阿陶看露天电影那次。背后还有她的字：散场买蚊香。"],
+  ["薄荷还是没救回来", "换了位置也少浇了水，最后两片叶子还是垂下去了。把土倒掉的时候有点难受。那个缺角的小盆先留下吧。"],
+  ["没算清的那一分", "下班被拉去打羽毛球。最后一球擦网滚过去，我和搭档都以为输了，拍子都放下了。对面举着手喊，你们赢啦。"],
+  ["桥下还有一段路", "沿河慢跑到红桥，以为步道就到头了。下去才看见桥底还有一截，另一边连着旧书店。下次带点零钱。"],
+  ["又轮到我讲了", "上楼前在电梯里对着镜面练第一句，门一开正好是上次听汇报的同事。他问我手上今天写字没。好，至少记住我了。"],
+  ["爸说番茄不用剥皮", "打电话问爸番茄面怎么煮。他先纠正我，说他从来不剥皮，然后听着我切了五分钟的菜，谁都没挂。"],
+  ["今天只跑到红桥", "换好鞋其实就有点想回去了。慢慢跑到红桥，坐下来系了次鞋带，决定直接往家走。路过豆浆摊还赶上最后一杯。"],
+  ["一枝也卖", "绕路经过花店，问洋桔梗能不能只买一枝。老板剪短了点，说这样插在果酱瓶里刚好。他怎么知道我家只有果酱瓶？"],
+  ["送阿陶去车站", "她拎着箱子还非要腾一只手给我塞橘子。回家路上我下意识点开她头像，才想起半小时前刚说过到了给我发消息。"],
+  ["想捏只左手杯", "报了社区的陶艺课，备注里写「想做一只左手握着舒服的杯子」。老师回我，可以，到时先别急着粘把手。"],
+  ["午休没带手机", "吃到一半想拍照，才发现手机在工位上充电。也挺好，把盘里那颗总是剩下的西兰花都给吃了。"],
+  ["上台前先数四拍", "年末小演出的最后一次排练，我第二遍进早了。小林用鞋尖敲了四下地板。我突然听懂了，原来该跟他，不该盯指挥的手。"],
+  ["第二段终于齐了", "演到第二段前，小林果然又敲了四下鞋尖。这次一个人也没抢。散场后回听录音，还能听到我们最后憋不住的笑。"],
+  ["被子晒到一半", "本来列了六件周末要办的事，只晾了被子。下午发现背面还是凉的，翻了个面，又躺回去看了半本书。"],
+  ["旧窗台少拍一张", "翻到搬家前拍的空房间，偏偏没拍窗台。以前每天在那儿晾杯子，总嫌水渍擦不干净。现在倒想看一眼。"],
+  ["红桥之后那段跑完了", "今天没在红桥折返，沿着桥底那段一直跑到旧书店。门还没开，我借橱窗的倒影拍了张满脸通红的照片。"],
+  ["屏幕两边煮同一锅面", "跟阿陶开着视频做晚饭。她那边的面先坨了，我这边忘了放盐。两个人端着碗举到镜头前碰了一下，汤差点洒到键盘上。"],
+  ["门口多了一把伞", "出门看见鞋柜旁边那把黄伞，才想起是阿陶上次落下的。问她要不要寄过去。她说放你那儿吧，下回来还要用。"],
+]
+
+const letterCopy = new Map([
+  [2, ["下次讲改版前拆", "今天那四个字还印在手心上。你下次如果又想把整段讲稿背下来，先告诉我，那天到底有没有人发现你卡了两秒？", "讲完了。这次没写手心。问了小林，他说上次那两秒他在找眼镜，压根没注意。"]],
+  [8, ["给第二盘面包", "今天这盘的问题记在这儿：面团分得太大，出炉又太早。下回别急着拍照，先掰一个看看。还有，边上最脆的那个给阿陶留着。"]],
+  [12, ["别把蓝票夹丢了", "我把电影票夹进散文集第 46 页了。下回见阿陶，问问她还记不记得片名。我只记得我们被蚊子咬得提前走了。", "问了，她也不记得片名。倒是还留着那天买蚊香的小票，给我发了张照片。"]],
+  [18, ["到了红桥再决定", "刚才坐在桥边喝豆浆，跑表一直没关，多算了八分钟。以后看到这个慢得离谱的配速，别笑。那天的豆浆很好喝。你后来跑过桥了吗？"]],
+  [23, ["演完再听", "彩排录音的 1 分 42 秒，我又进早了半拍。小林答应正式上台前敲四下鞋尖。演完再回来听听，看看这回能不能找到那四下。"]],
+  [28, ["下次一起吃面时拆", "刚才挂视频，才发现她那只碗还是我送的，碗沿缺了个口也没换。等她回来吃饭，记得买细面。她不爱宽的，嘴上每次都说随便。"]],
+])
+
 // Ten entries per calendar month; the current month stops at today.
 function sampleTime(index, now) {
   const today = new Date(now)
@@ -181,16 +223,44 @@ function writeGuestSamples(records, existing, migrating) {
   }
 }
 
+// Keep IDs, dates, open state and personal edits when updating older guest libraries.
+function updateGuestCopy(records, rows) {
+  for (const [i, [mood, title, note, letter]] of guestEntries.entries()) {
+    const [summary, content] = diaryCopy[i]
+    const oldTitle = '示例 · ' + title
+    const replacements = [[oldTitle, oldTitle + '。' + note, summary, content]]
+    if (letterCopy.has(i)) {
+      const [subject, body, reply] = letterCopy.get(i)
+      replacements.push([oldTitle + '的回信', '示例胶囊 · ' + title + '。' + letter, subject, body, reply])
+    }
+    for (const [oldSummary, oldContent, summary, content, reply] of replacements) {
+      const matches = rows.filter(r => r.account === '访客' && r.summary === oldSummary &&
+        r.content === oldContent && r.mood === mood && !r.media?.length)
+      if (matches.length !== 1) continue
+      const row = { ...matches[0], summary, content }
+      delete row.fields
+      delete row.themes
+      if (reply && (row.response ?? row.reply) === sampleReply) row.reply = row.response = reply
+      records.put(row)
+    }
+  }
+}
+
 let guestSetup
 function prepareGuestSamples() {
   if (!guestSetup) guestSetup = transaction('readwrite', records => {
-    const marker = 'guest-three-month-samples-v3'
+    const marker = 'guest-three-month-samples-v4'
     const check = records.getKey(marker)
     check.onsuccess = () => {
       if (check.result !== undefined) return
       const all = records.getAll()
       all.onsuccess = () => {
         const rows = all.result
+        if (rows.some(r => r.id === 'guest-three-month-samples-v3')) {
+          updateGuestCopy(records, rows)
+          records.add({ id: marker })
+          return
+        }
         if (rows.some(r => r.id === 'guest-three-month-samples-v2')) {
           const now = Date.now()
           for (const i of [8, 23]) {
@@ -204,7 +274,11 @@ function prepareGuestSamples() {
           const migrating = rows.some(r => r.id === 'guest-month-samples-v1')
           writeGuestSamples(records, migrating ? rows : [], migrating)
         }
-        records.add({ id: marker })
+        const seeded = records.getAll()
+        seeded.onsuccess = () => {
+          updateGuestCopy(records, seeded.result)
+          records.add({ id: marker })
+        }
       }
     }
   }).catch(error => { guestSetup = undefined; throw error })
