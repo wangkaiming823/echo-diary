@@ -1,3 +1,4 @@
+import { profileIcon } from './vendor/profile-icons.js'
 import { localAISetting } from './local-ai.js'
 import { mountShare } from './reflection.js'
 
@@ -13,10 +14,18 @@ function field(title, input) {
   return label
 }
 
-function section(title) {
+function decorateRow(row, icon) {
+  row.classList.add('profile-row')
+  row.prepend(profileIcon(icon))
+  row.append(profileIcon('chevron-right'))
+}
+
+function section(title, icon) {
   const details = element('details')
   details.className = 'pref'
-  details.append(element('summary', title))
+  const summary = element('summary', title)
+  decorateRow(summary, icon)
+  details.append(summary)
   return details
 }
 
@@ -82,12 +91,16 @@ export function mountProfile(root, options) {
   let avatar = prefs.avatar || ''
   let avatarVersion = 0
   const area = element('div')
+  area.className = 'profile-page'
   root.replaceChildren(area)
 
   const identity = element('section')
-  identity.className = 'pref'
+  identity.className = 'pref profile-identity'
   const profileName = element('h2', prefs.nick || accountLabel)
+  const avatarBox = element('span')
+  avatarBox.className = 'profile-avatar'
   const photo = element('img')
+  avatarBox.append(profileIcon('user-round'), photo)
   photo.alt = '我的头像'
   function showPhoto(src) {
     photo.hidden = !src
@@ -95,8 +108,9 @@ export function mountProfile(root, options) {
     else photo.removeAttribute('src')
   }
   showPhoto(avatar)
-  identity.append(
-    photo,
+  const bio = element('div')
+  bio.className = 'profile-bio'
+  bio.append(
     profileName,
     element(
       'p',
@@ -106,8 +120,13 @@ export function mountProfile(root, options) {
     ),
   )
 
+  const header = element('header')
+  header.append(avatarBox, bio)
+  identity.append(header)
   const editor = element('details')
-  editor.append(element('summary', '编辑个人资料'))
+  const editRow = element('summary', '编辑个人资料')
+  decorateRow(editRow,'pencil')
+  editor.append(editRow)
   const nick = element('input')
   nick.value = prefs.nick || accountLabel || ''
   nick.autocomplete = 'nickname'
@@ -167,7 +186,8 @@ export function mountProfile(root, options) {
     ...options.shareOptions,
     rows: options.rows,
   })
-  const settings = section('外观与通知')
+  decorateRow(shareArea.querySelector('.rf-export'),'image')
+  const settings = section('外观与通知','palette')
   const theme = element('input')
   theme.type = 'color'
   theme.value = prefs.theme || '#667e6a'
@@ -281,7 +301,7 @@ export function mountProfile(root, options) {
     )
   }
 
-  const storage = section('备份与恢复')
+  const storage = section('备份与恢复','database')
   const capacity = element('p')
   const storageStatus = liveStatus()
   const fileInput = element('input')
@@ -361,7 +381,7 @@ export function mountProfile(root, options) {
     storageStatus,
   )
 
-  const accounts = section('账号')
+  const accounts = section('账号','contact-round')
   function accountAction(title, href, callback) {
     if (!href) return button(title, callback)
     const link = element('a', title)

@@ -295,35 +295,3 @@ export class DiaryStore {
     return { imported: additions.length }
   }
 }
-export class DiaryIndex {
-  constructor() {
-    this.forward = new Map()
-    this.inverted = new Map()
-  }
-  rebuild(rows) {
-    this.forward.clear()
-    this.inverted.clear()
-    for (const row of rows.filter(openRecord)) {
-      this.forward.set(row.id, row)
-      for (const ch of new Set((row.content || '').toLocaleLowerCase())) {
-        if (!this.inverted.has(ch)) this.inverted.set(ch, new Set())
-        this.inverted.get(ch).add(row.id)
-      }
-    }
-  }
-  search(query) {
-    const term = query.trim().toLocaleLowerCase()
-    if (!term) return []
-    const sets = [...new Set(term)].map((ch) => this.inverted.get(ch))
-    if (sets.some((set) => !set)) return []
-    sets.sort((a, b) => a.size - b.size)
-    return [...sets[0]]
-      .filter((id) => sets.every((set) => set.has(id)))
-      .map((id) => this.forward.get(id))
-      .filter(
-        (row) =>
-          openRecord(row) && row.content.toLocaleLowerCase().includes(term),
-      )
-      .sort((a, b) => b.time - a.time)
-  }
-}
