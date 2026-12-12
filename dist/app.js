@@ -3,13 +3,15 @@ import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
-import { mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
+import { appendRecordMedia, mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
 import { mountProfile } from './profile.js'
 import {
   api,
   DiaryStore,
   DiaryIndex,
   blobData,
+  dueCapsules,
+  inJournal,
   moods,
   openRecord,
 } from './storage.js'
@@ -41,6 +43,7 @@ let panel,
 let localName = localStorage.getItem('echo-account') || '访客'
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const index = new DiaryIndex()
+const announcedDue = new Set()
 const refinedSnapshots = new WeakMap()
 const cloudScope = () => 'cloud/' + (session?.user?.id || session?.user?.name)
 const scope = () => (store?.cloud ? cloudScope() : 'device/' + localName)
@@ -107,7 +110,8 @@ function appearance() {
   })
 }
 function detail(row, receipt=false) {
-  if (!openRecord(row)) return
+  if (!inJournal(row)) return
+  if (row.openAt) return openDiary(row)
   const area=modal(receipt?'刚记下的日记':'日记卡')
   renderCard(area,row,updated=>detail(updated,receipt))
   refreshOpenCards = updated => {
@@ -157,19 +161,7 @@ function renderCard(parent,row,onEdit) {
     const original=elem('details');original.append(elem('summary','完整原文'),elem('p',row.content));area.append(original)
   }
   area.append(edit)
-  for (const file of row.media || []) {
-    if (!file.blob) continue
-    const kind = file.type.split('/')[0]
-    const node = elem(
-      kind === 'image' ? 'img' : kind === 'video' ? 'video' : 'audio',
-    )
-    const url = URL.createObjectURL(file.blob)
-    node.src = url
-    if (kind === 'image') node.alt = file.name || '日记照片'
-    else node.controls = true
-    area.append(node)
-    disposers.push(() => URL.revokeObjectURL(url))
-  }
+  disposers.push(appendRecordMedia(area, row))
   area.append(
     button('编辑记录', () => {
       editing = sourceForEdit(row)
@@ -242,6 +234,17 @@ function capsuleActions(active) {
   return {
     isOpen: openRecord,
     onDetail: detail,
+    onDeleteSealed: async (row) => {
+      if (store !== active) throw Error('账号已切换，请重新打开胶囊')
+      const current = rows.find(item => item.id === row.id)
+      if (!current || openRecord(current)) throw Error('胶囊状态已更新，请重新打开')
+      await active.remove(current)
+      if (store !== active) return
+      fetchVersion++
+      rows = rows.filter(item => item.id !== current.id)
+      syncUI()
+      tell('胶囊已删除')
+    },
     onOpen: async (row) => {
       const current = rows.find((entry) => entry.id === row.id)
       if (!current || !openRecord(current)) throw Error('胶囊仍在封存')
@@ -257,10 +260,15 @@ function openDiary(row) {
 }
 function syncUI() {
   index.rebuild(rows)
-  const count = rows.filter((r) => r.openAt && openRecord(r) && !r.seen).length
+  const due = dueCapsules(rows)
+  const count = due.length
   el('badge').textContent = count
   el('badge').hidden = !count
   panel?.update?.(rows)
+  if (!document.hidden && due.some(r => !announcedDue.has(r.id))) {
+    for (const row of due) announcedDue.add(row.id)
+    tell(count === 1 ? '有一颗胶囊到时间了' : `有 ${count} 颗胶囊到时间了`)
+  }
   armTimer()
 }
 function armTimer() {
@@ -274,12 +282,11 @@ function armTimer() {
       try {
         if (store.cloud) await refresh()
         else syncUI()
-        const due = rows.filter((r) => r.openAt && openRecord(r) && !r.seen)
+        const due = dueCapsules(rows)
         if (due.length) {
-          tell('有胶囊到时间了，到「回声」看看')
           if (
             prefs().notify &&
-            !session?.pushKey &&
+            !(store.cloud && session?.pushKey) &&
             'Notification' in window &&
             Notification.permission === 'granted'
           ) {
@@ -309,6 +316,7 @@ async function refresh() {
   syncUI()
 }
 function applySession() {
+  announcedDue.clear()
   fetchVersion++
   clearTimeout(wake)
   panel?.destroy?.()
@@ -491,14 +499,23 @@ async function notifications(enable) {
   } else tell('页面打开时会提醒胶囊到期')
   return true
 }
-function navigate(target, startSealed = false) {
-  if(target==='add' && store) {
-    const area=modal('记一条心情')
-    el('modal').classList.add('voice-sheet')
-    const composer=editor(area,'add',store,startSealed)
-    disposers.push(()=>{composer.destroy();el('modal').classList.remove('voice-sheet')})
-    return
-  }
+function openComposer({ mode = 'diary' } = {}) {
+  const title = (mode) => mode === 'capsule' ? '写给未来的自己' : '记一条心情'
+  const area = modal(title(mode))
+  el('modal').classList.add('voice-sheet')
+  const composer = editor(area, 'add', store, {
+    startSealed: mode === 'capsule',
+    onModeChange(next) {
+      el('mt').textContent = title(next)
+    },
+  })
+  disposers.push(() => {
+    composer.destroy()
+    el('modal').classList.remove('voice-sheet')
+  })
+}
+function navigate(target) {
+  if (target === 'add' && store) return openComposer()
   page = target
   panel?.destroy?.()
   panel = null
@@ -524,7 +541,7 @@ function navigate(target, startSealed = false) {
   const shared = {
     rows,
     ...capsuleActions(active),
-    onComposeCapsule: () => navigate('add', true),
+    onComposeCapsule: () => openComposer({ mode: 'capsule' }),
     onModeChange: (next) => { mode = next },
     onCompose: ()=>navigate('add'),
     onDay: (title,records)=>{
@@ -535,10 +552,15 @@ function navigate(target, startSealed = false) {
         }
         for(const original of records) {
           const row=rows.find(r=>r.id===original.id)
-          if (!row || !openRecord(row)) continue
-          renderCard(area, row, showDay)
-          if (row.openAt)
-            area.append(button(row.seen ? '重读胶囊' : '拆开胶囊', () => openDiary(row)))
+          if (!row || !inJournal(row)) continue
+          if (row.openAt) {
+            const card = elem('article')
+            card.className = 'entry'
+            card.append(elem('small', `${moods[row.mood]} · 时间胶囊`),
+              elem('p', row.summary || summarizeText(row.content) || '一份影音记录'),
+              button('重读胶囊', () => openDiary(row)))
+            area.append(card)
+          } else renderCard(area, row, showDay)
         }
       }
       showDay()
@@ -588,13 +610,13 @@ function navigate(target, startSealed = false) {
     })
   else panel=editor(root,target,active)
 }
-function editor(root,target,active,startSealed = false) {
+function editor(root,target,active,composerOptions = {}) {
     const record = target === 'edit' ? editing : null
     const externalAI = !!(store.cloud && session.aiEnabled && prefs().ai)
     return mountComposer(root, {
       account: scope(),
       mode: target,
-      startSealed,
+      ...composerOptions,
       record,
       lang: prefs().lang,
       onCancel: () => navigate('echo'),
@@ -617,7 +639,12 @@ function editor(root,target,active,startSealed = false) {
             mode = saved.openAt ? 'capsules' : 'feed'
             if (target==='edit') navigate('calendar')
             if(openRecord(saved)) detail(saved,true)
-            else {el('modal').close();tell('胶囊已封存，到期后可以打开。')}
+            else {
+              el('modal').close()
+              if (page !== 'echo') navigate('echo')
+              panel.revealCapsule(saved.id)
+              tell('胶囊已封存')
+            }
           })
       },
       onDelete: async () => {

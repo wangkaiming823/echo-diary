@@ -1,4 +1,4 @@
-import {openRecord, moods} from './storage.js'
+import {inJournal, moods} from './storage.js'
 import {localThemes, localTitle} from './enrichment.js'
 export {extractedFields} from './enrichment.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
@@ -26,7 +26,7 @@ export function showToday(root,rows,compose) {
   const now = new Date();
   const serial = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000;
   const [line,good,avoid,action] = suggestions[serial % suggestions.length];
-  const entries = rows.filter(r=>openRecord(r)&&day(r.time)===day(now));
+  const entries = rows.filter(r=>inJournal(r)&&day(r.time)===day(now));
   root.innerHTML = '<article class="almanac"><div class="dateline"><span id="monthStamp"></span><span>今日宜忌</span></div><div class="dateart"><strong id="dayStamp"></strong><i class="sun" aria-hidden="true"></i></div><h2 id="reminder"></h2><div class="omens"><span><b>宜</b>'+good+'</span><span><b>忌</b>'+avoid+'</span></div></article><section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p><button class="primary" id="recordToday"></button></section><section class="suggestion"><h3>今天可以试试</h3><p id="action"></p></section>';
   $('monthStamp').textContent = now.toLocaleDateString('zh-CN',{month:'long',weekday:'long'});
   $('dayStamp').textContent = String(now.getDate()).padStart(2,'0');
@@ -46,7 +46,7 @@ function randomHighlights(records) {
 }
 export function recommendations(latest,rows) {
   const cutoff=day(latest?.time??Date.now());
-  const previous=rows.filter(row=>openRecord(row)&&day(row.time)<cutoff).sort((a,b)=>b.time-a.time);
+  const previous=rows.filter(row=>inJournal(row)&&day(row.time)<cutoff).sort((a,b)=>b.time-a.time);
   const happy=previous.filter(r=>r.mood===1);
   let related=false;
   let cards=randomHighlights(happy), title='过去的高光时刻';
@@ -73,7 +73,7 @@ export function appendMemoryCards(target,cards,detail) {
 }
 
 export function highlights(area,rows,compose,detail) {
-  const latest=rows.filter(r=>openRecord(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
+  const latest=rows.filter(r=>inJournal(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
   const prompt=text('section','');prompt.className='prompt';
   prompt.append(text('h2',latest ? faces[latest.mood]+' 今天的心情 · '+moods[latest.mood] : '先说说今天的心情'));
   const note=latest ? summarize(latest) : '也可以先翻翻以前开心的日子。';
