@@ -89,3 +89,14 @@ test('only seen cards are deprioritized across visits, isolated per account; sev
   first.shown(rows.map(r=>r.id),noon(10))
   assert.equal(pick(visit('a'),11).length,6)
 })
+
+test('homepage carousel ranks topic cards by content and mood instead of chronology', () => {
+  const rows = [
+    saved('short',1,0,'跑步',{themes:['跑步']}),
+    saved('detailed',6,1,'今天终于绕着河岸跑完了整整五公里',{themes:['跑步']}),
+    saved('sealed',2,1,'以前跑步的记录'.repeat(15),{themes:['跑步'],openAt:noon(7),seen:false}),
+  ]
+  const latest = saved('now',10,1,'跑步',{themes:['跑步']})
+  assert.deepEqual(recommendations(latest,rows,null,noon(10),true).cards.map(r=>r.id),['detailed','short'])
+  assert.deepEqual(recommendations(null,rows,null,noon(10),true).cards.map(r=>r.id),['detailed','short'])
+})

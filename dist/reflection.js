@@ -650,7 +650,7 @@ export function mountEcho(root, options = {}) {
     if (mode === 'capsules') panel.update(rows)
     else {
       panel?.destroy()
-      const destroy = highlights(area, rows, options.onCompose, detail, options.highlightHistory)
+      const destroy = highlights(area, rows, options.onCompose, detail, options.highlightHistory, options.titleFor)
       panel = {destroy}
     }
   }
