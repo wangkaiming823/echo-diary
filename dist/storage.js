@@ -141,8 +141,8 @@ function sampleTime(index, now) {
 }
 
 const sampleCapsules = new Map([
-  [2, 'opened'], [8, 'sealed'], [12, 'opened'],
-  [18, 'ready'], [23, 'sealed'], [28, 'sealed'],
+  [2, 'opened'], [8, 'ready'], [12, 'opened'],
+  [18, 'ready'], [23, 'ready'], [28, 'sealed'],
 ])
 const sampleReply = '再读到这一天，还是想把这个瞬间留下来。'
 
@@ -184,22 +184,27 @@ function writeGuestSamples(records, existing, migrating) {
 let guestSetup
 function prepareGuestSamples() {
   if (!guestSetup) guestSetup = transaction('readwrite', records => {
-    const marker = 'guest-three-month-samples-v2'
+    const marker = 'guest-three-month-samples-v3'
     const check = records.getKey(marker)
     check.onsuccess = () => {
       if (check.result !== undefined) return
-      const old = records.getKey('guest-month-samples-v1')
-      old.onsuccess = () => {
-        if (old.result === undefined) {
-          writeGuestSamples(records, [], false)
-          records.add({ id: marker })
-          return
+      const all = records.getAll()
+      all.onsuccess = () => {
+        const rows = all.result
+        if (rows.some(r => r.id === 'guest-three-month-samples-v2')) {
+          const now = Date.now()
+          for (const i of [8, 23]) {
+            const [mood, title, , letter] = guestEntries[i]
+            const matches = rows.filter(r => r.account === '访客' && r.mood === mood &&
+              r.summary === '示例 · ' + title + '的回信' && r.content === '示例胶囊 · ' + title + '。' + letter &&
+              r.openAt > now && !r.seen && !r.reply && !r.response && !r.media?.length)
+            if (matches.length === 1) records.put({ ...matches[0], openAt: now })
+          }
+        } else {
+          const migrating = rows.some(r => r.id === 'guest-month-samples-v1')
+          writeGuestSamples(records, migrating ? rows : [], migrating)
         }
-        const all = records.getAll()
-        all.onsuccess = () => {
-          writeGuestSamples(records, all.result, true)
-          records.add({ id: marker })
-        }
+        records.add({ id: marker })
       }
     }
   }).catch(error => { guestSetup = undefined; throw error })
