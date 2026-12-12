@@ -922,12 +922,15 @@ export function mountCalendar(root, options = {}) {
     wrap.append(range)
     const days = period === 'week' ? week : monthDays(year, month)
     wrap.append(gridFor(days, grouped, showDate, period === 'week'))
-    // 本周回声固定展示最近七天。
-    const today = new Date(),
-      groups = Array.from({ length: 7 }, (_, i) => {
-        const d = shiftDay(today, i - 6)
+    // 回声卡固定统计到今天为止：周视图看最近 7 天，月视图看最近 30 天，不跟随上方翻页。
+    const span = period === 'month' ? 30 : 7,
+      dense = span > 7,
+      today = new Date(),
+      groups = Array.from({ length: span }, (_, i) => {
+        const d = shiftDay(today, i - span + 1)
         return {
-          label: i === 6 ? '今天' : `${d.getDate()}日`,
+          day: d,
+          label: i === span - 1 ? '今天' : `${d.getDate()}日`,
           items: grouped.get(dateKey(d)) || [],
         }
       })
@@ -936,26 +939,34 @@ export function mountCalendar(root, options = {}) {
       high = Math.max(1, ...groups.map((g) => g.items.length))
     const report = el('section', undefined, 'rf-chart rf-weekreport')
     report.append(
-      el('h3', '本周回声'),
-      el('small', `${shortDay(shiftDay(today, -6))} — ${shortDay(today)}`),
+      el('h3', dense ? '本月回声' : '本周回声'),
+      el('small', `${shortDay(groups[0].day)} — ${shortDay(today)}`),
     )
-    const bars = el('div', undefined, 'rf-bars')
-    for (const group of groups) {
+    const bars = el('div', undefined, dense ? 'rf-bars rf-bars-dense' : 'rf-bars')
+    for (const [index, group] of groups.entries()) {
       const count = group.items.length,
         mood = tally(group.items)[0]?.[0]
       const slot = el('div', undefined, 'rf-bar-slot'),
         b = el('div', undefined, 'rf-bar')
-      b.style.height = `${count ? 48 + (96 * count) / high : 6}px`
-      if (mood) {
-        const dot = el('i', mood.face)
-        dot.style.setProperty('--mood', mood.color)
-        b.append(dot, el('b', String(count)))
-      } else b.classList.add('rf-bar-empty')
+      if (!mood) b.classList.add('rf-bar-empty')
+      if (dense) {
+        // 30 根柱子放不下表情：用心情颜色画细柱，日期每 5 天标一次。
+        b.style.height = `${count ? 14 + (130 * count) / high : 6}px`
+        if (mood) b.style.setProperty('--mood', mood.color)
+      } else {
+        b.style.height = `${count ? 48 + (96 * count) / high : 6}px`
+        if (mood) {
+          const dot = el('i', mood.face)
+          dot.style.setProperty('--mood', mood.color)
+          b.append(dot, el('b', String(count)))
+        }
+      }
       slot.setAttribute(
         'aria-label',
         `${group.label} ${count} 条${mood ? '，' + mood.name : ''}`,
       )
-      slot.append(b, el('small', group.label))
+      const showLabel = !dense || index === span - 1 || (span - 1 - index) % 5 === 0
+      slot.append(b, el('small', showLabel ? group.label : ''))
       bars.append(slot)
     }
     report.append(bars)
@@ -967,7 +978,7 @@ export function mountCalendar(root, options = {}) {
         ),
         distribution(recentRows),
       )
-    } else report.append(el('p', '过去七天还没有已打开的记录。'))
+    } else report.append(el('p', `过去${dense ? '三十' : '七'}天还没有已打开的记录。`))
     wrap.append(report)
     root.replaceChildren(wrap)
   }
@@ -1042,7 +1053,7 @@ function wrapLine(c, value, width, limit = 2) {
     ? [...lines.slice(0, limit - 1), lines[limit - 1].slice(0, -1) + '…']
     : lines
 }
-function drawCard(canvas, rows, from, to, theme, quote, href) {
+function drawCard(canvas, rows, from, to, theme, quote) {
   const c = canvas.getContext('2d'),
     palette = palettes[theme]
   canvas.width = 900
@@ -1091,7 +1102,7 @@ function drawCard(canvas, rows, from, to, theme, quote, href) {
   c.moveTo(88, 934)
   c.lineTo(812, 934)
   c.stroke()
-  qrStamp(c, href, 86, 970)
+  qrStamp(c, 'https://echo-diary-steel.vercel.app/', 86, 970)
   c.fillStyle = palette.ink
   c.font = 'bold 27px sans-serif'
   c.fillText('你的今天，是什么颜色？', 275, 1027)
@@ -1104,19 +1115,6 @@ function control(label, field) {
   box.append(field)
   return box
 }
-function publicShareUrl(candidate) {
-  const fallback =
-    'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/'
-  try {
-    const url = new URL(candidate || location.origin)
-    if (
-      url.protocol === 'https:' &&
-      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    )
-      return url.origin + '/'
-  } catch {}
-  return fallback
-}
 export function mountShare(root, options = {}) {
   let rows = options.rows || [],
     file = null,
@@ -1126,7 +1124,6 @@ export function mountShare(root, options = {}) {
   function launch() {
     const box = modal('导出心情卡片')
     dialog = box
-    const url = publicShareUrl(options.shareUrl)
     const picker = el('section', undefined, 'rf-card-options')
     const from = el('input'),
       to = el('input')
@@ -1218,7 +1215,6 @@ export function mountShare(root, options = {}) {
         to.value,
         theme.value,
         hide.checked ? '' : quote.value,
-        url,
       )
       canvas.toBlob((blob) => {
         if (version !== generation || !box.open) return

@@ -600,6 +600,31 @@
   font-size: 11px;
   font-weight: 500;
 }
+.rf-bars-dense {
+  gap: 2px;
+  overflow: visible;
+}
+.rf-bars-dense .rf-bar-slot {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* 日期标签不占柱宽：零宽容器里居中溢出 */
+.rf-bars-dense .rf-bar-slot > small {
+  display: flex;
+  justify-content: center;
+  width: 0;
+  min-height: 1.2em;
+  white-space: nowrap;
+  font-size: 9px;
+}
+.rf-bars-dense .rf-bar {
+  padding: 0;
+  border-radius: 6px;
+  background: var(--mood, #fff9ef);
+}
+.rf-bars-dense .rf-bar-empty {
+  background: #dcd6ca;
+}
 .rf-bar-empty {
   padding: 0;
   background: #dcd6ca;
