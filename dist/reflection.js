@@ -1,10 +1,13 @@
+import {faces,highlights} from './journal.js'
+import qrcode from './vendor/qrcode.js'
+
 const moods = [
-  { name: '平静', face: '☺', color: '#aed6d9' },
-  { name: '开心', face: '☻', color: '#f5d783' },
-  { name: '期待', face: '◡', color: '#b9d6a9' },
-  { name: '难过', face: '☹', color: '#b4c2e6' },
-  { name: '紧张', face: '⊗', color: '#c7b5d8' },
-  { name: '疲惫', face: '−', color: '#d9d1bd' },
+  { name: '平静', face: faces[0], color: '#aed6d9' },
+  { name: '开心', face: faces[1], color: '#f5d783' },
+  { name: '期待', face: faces[2], color: '#b9d6a9' },
+  { name: '难过', face: faces[3], color: '#b4c2e6' },
+  { name: '紧张', face: faces[4], color: '#c7b5d8' },
+  { name: '疲惫', face: faces[5], color: '#d9d1bd' },
 ]
 const moodOf = (row) => moods[Number(row.mood)] || moods[0]
 const timeOf = (row) => new Date(row.time).getTime()
@@ -13,6 +16,7 @@ const dateKey = (date) =>
 const shortDay = (date) => `${date.getMonth() + 1} 月 ${date.getDate()} 日`
 const shiftDay = (date, count) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + count)
+const monday = (date) => shiftDay(date, -((date.getDay() + 6) % 7))
 const sameDay = (a, b) => dateKey(a) === dateKey(b)
 const defaultOpen = (row) =>
   !row.locked && (!row.openAt || Date.now() >= row.openAt)
@@ -420,7 +424,7 @@ function showLetter(box, record, firstOpening, options) {
     el('p', record.content || summary(record), 'rf-letter-body'),
   )
   if (options.onDetail)
-    past.append(action('查看完整记录', () => {
+    past.append(action('查看或编辑完整记录', () => {
       box.close()
       options.onDetail(record)
     }, 'rf-letter-link'))
@@ -573,24 +577,12 @@ export function mountEcho(root, options = {}) {
     const dueLabel = `✉　${due.length} 颗胶囊到时间了`
     if (dueButton.textContent !== dueLabel) dueButton.textContent = dueLabel
     if (mode === 'feed') {
-      const list = document.createDocumentFragment()
-      let prev = ''
-      for (const r of available) {
-        const key = dateKey(new Date(r.time))
-        if (key !== prev) {
-          list.append(el('h3', tabTitle(r), 'rf-date'))
-          prev = key
-        }
-        list.append(diaryButton(r, () => detail(r)))
-      }
-      if (!available.length)
-        list.append(el('p', '写下第一篇日记后，就能在这里回看。', 'rf-empty'))
-      area.replaceChildren(list)
+      highlights(area, rows, options.onCompose, detail)
       return
     }
     const capsules = sortNew(rows.filter((r) => r.openAt))
     page = Math.max(0, Math.min(page, Math.ceil(capsules.length / 32) - 1))
-    const preview = !capsules.length && Boolean(options.onCompose)
+    const preview = !capsules.length && Boolean(options.onComposeCapsule)
     pool.hidden = !capsules.length && !preview
     field.update(
       preview ? [emptyCapsule] : capsules.slice(page * 32, (page + 1) * 32),
@@ -627,29 +619,23 @@ export function mountEcho(root, options = {}) {
     field?.destroy()
     field = null
     area.replaceChildren()
-    tabs.replaceChildren(
-      buttonGroup(
-        [
-          ['feed', '日记'],
-          ['capsules', '胶囊'],
-        ],
-        mode,
-        (next) => {
-          if (next !== mode) {
-            mode = next
-            options.onModeChange?.(next)
-            layout()
-          }
-        },
-      ),
+    const toggle = action(
+      mode === 'capsules' ? '返回高光回声' : '查看时间胶囊',
+      () => {
+        mode = mode === 'capsules' ? 'feed' : 'capsules'
+        options.onModeChange?.(mode)
+        layout()
+      },
+      'compose-link',
     )
+    tabs.replaceChildren(toggle)
     if (mode === 'capsules') {
       pool = el('div', undefined, 'rf-pool')
       pages = el('div', undefined, 'rf-pager')
       hint = el('p', undefined, 'rf-field-hint')
       area.append(pool, hint, pages)
       field = capsuleField(pool, (row) =>
-        row === emptyCapsule ? options.onCompose() : openCapsule(row),
+        row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row),
       )
       area.after(notice)
     } else area.before(notice)
@@ -663,6 +649,496 @@ export function mountEcho(root, options = {}) {
     },
     destroy() {
       field?.destroy()
+      dialog?.close()
+    },
+  }
+}
+
+// Latest entry breaks a tie between the most frequent moods in the selected range.
+function tally(rows) {
+  const counts = new Map()
+  for (const row of sortNew(rows)) {
+    const mood = moodOf(row)
+    counts.set(mood, (counts.get(mood) || 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])
+}
+function monthDays(year, month) {
+  return Array.from(
+    { length: new Date(year, month + 1, 0).getDate() },
+    (_, i) => new Date(year, month, i + 1),
+  )
+}
+function daysInWeek(date) {
+  const start = monday(date)
+  return Array.from({ length: 7 }, (_, i) => shiftDay(start, i))
+}
+function gridFor(days, grouped, open, compact = false, week = false) {
+  const grid = el('div', undefined, `rf-grid${compact ? ' rf-mini' : ''}`)
+  for (const w of '一二三四五六日') grid.append(el('small', w))
+  if (!week)
+    for (let i = 0; i < (days[0].getDay() + 6) % 7; i++) grid.append(el('span'))
+  for (const date of days) {
+    const rows = grouped.get(dateKey(date)) || [],
+      primary = rows.length ? moodOf(rows[0]) : null
+    const b = action('', () => open(date, rows))
+    b.append(el('span', String(date.getDate())))
+    const face = el('i', primary?.face || '·')
+    face.style.setProperty('--mood', primary?.color || '#eeeae3')
+    b.append(face)
+    if (sameDay(date, new Date())) b.setAttribute('aria-current', 'date')
+    b.setAttribute(
+      'aria-label',
+      `${shortDay(date)}，${rows.length} 条记录${primary ? '，最近心情' + primary.name : ''}`,
+    )
+    grid.append(b)
+  }
+  return grid
+}
+function distribution(rows) {
+  const list = el('div', undefined, 'rf-distribution')
+  for (const [mood, count] of tally(rows)) {
+    const tag = el('span', `${mood.name} ${count} 次`)
+    tag.style.setProperty('--mood', mood.color)
+    list.append(tag)
+  }
+  return list
+}
+export function mountCalendar(root, options = {}) {
+  let rows = options.rows || [],
+    cursor = new Date(),
+    period = 'month',
+    dialog
+  const isOpen = options.isOpen || defaultOpen
+  function showDate(date, records) {
+    dialog?.close()
+    if(records.length && options.onDay) {options.onDay(shortDay(date),records);return}
+    dialog = modal(shortDay(date))
+    dialog.append(distribution(records))
+    for (const row of records) {
+      dialog.append(
+        diaryButton(row, () => {
+          dialog.close()
+          if (options.onDetail) options.onDetail(row)
+          else {
+            dialog = modal(shortDay(date))
+            dialog.append(el('p', row.content || summary(row)))
+          }
+        }),
+      )
+    }
+    if (!records.length)
+      dialog.append(el('p', '当天还没有已打开的记录。', 'rf-empty'))
+  }
+  function render() {
+    const grouped = new Map()
+    for (const r of sortNew(rows.filter(isOpen))) {
+      const key = dateKey(new Date(r.time))
+      if (!grouped.has(key)) grouped.set(key, [])
+      grouped.get(key).push(r)
+    }
+    const week = daysInWeek(cursor),
+      year = cursor.getFullYear(),
+      month = cursor.getMonth()
+    const wrap = el('section', undefined, 'rf-calendar')
+    wrap.append(
+      buttonGroup(
+        [
+          ['week', '周'],
+          ['month', '月'],
+          ['year', '年'],
+        ],
+        period,
+        (next) => {
+          period = next
+          render()
+        },
+      ),
+    )
+    const range = el('header', undefined, 'rf-range')
+    const move = (dir) => {
+      cursor =
+        period === 'year'
+          ? new Date(year + dir, month, 1)
+          : period === 'month'
+            ? new Date(year, month + dir, 1)
+            : shiftDay(cursor, dir * 7)
+      render()
+    }
+    const prev = action('‹', () => move(-1)),
+      next = action('›', () => move(1))
+    prev.setAttribute('aria-label', '上一时段')
+    next.setAttribute('aria-label', '下一时段')
+    const title =
+      period === 'year'
+        ? `${year} 年`
+        : period === 'month'
+          ? `${year} 年 ${month + 1} 月`
+          : `${shortDay(week[0])} — ${shortDay(week[6])}`
+    range.append(prev, el('strong', title), next)
+    wrap.append(range)
+    let groups = []
+    if (period === 'year') {
+      const yearGrid = el('div', undefined, 'rf-year')
+      for (let m = 0; m < 12; m++) {
+        const days = monthDays(year, m),
+          section = el('section')
+        section.append(
+          el('h3', `${m + 1} 月`),
+          gridFor(days, grouped, showDate, true),
+        )
+        yearGrid.append(section)
+        groups.push({
+          label: `${m + 1}月`,
+          items: days.flatMap((d) => grouped.get(dateKey(d)) || []),
+        })
+      }
+      wrap.append(yearGrid)
+    } else {
+      const days = period === 'week' ? week : monthDays(year, month)
+      wrap.append(gridFor(days, grouped, showDate, false, period === 'week'))
+      groups = days.map((d) => ({
+        label: `${d.getDate()}日`,
+        items: grouped.get(dateKey(d)) || [],
+      }))
+    }
+    const rangeRows = groups.flatMap((g) => g.items),
+      high = Math.max(1, ...groups.map((g) => g.items.length))
+    const chart = el('section', undefined, 'rf-chart')
+    chart.append(
+      el('h3', '记录的节奏'),
+      el('p', '柱高是记录数，颜色是这段时间最常出现的心情。', 'rf-muted'),
+    )
+    const bars = el('div', undefined, 'rf-bars')
+    for (const group of groups) {
+      const count = group.items.length,
+        mood = tally(group.items)[0]?.[0]
+      const slot = el('div', undefined, 'rf-bar-slot'),
+        b = el('div', undefined, 'rf-bar')
+      b.style.height = `${count ? 48 + (96 * count) / high : 6}px`
+      if (mood) {
+        const dot = el('i', mood.face)
+        dot.style.setProperty('--mood', mood.color)
+        b.append(dot, el('b', String(count)))
+      } else b.classList.add('rf-bar-empty')
+      slot.setAttribute(
+        'aria-label',
+        `${group.label} ${count} 条${mood ? '，' + mood.name : ''}`,
+      )
+      slot.append(b, el('small', group.label))
+      bars.append(slot)
+    }
+    chart.append(bars, distribution(rangeRows))
+    wrap.append(chart)
+    const weekRows = week.flatMap((d) => grouped.get(dateKey(d)) || []),
+      weekDays = week.filter((d) => grouped.has(dateKey(d))).length
+    const report = el('section', undefined, 'rf-weekreport')
+    report.append(
+      el('h3', '这一周的回声'),
+      el('small', `${shortDay(week[0])} — ${shortDay(week[6])}`),
+    )
+    if (weekRows.length) {
+      report.append(
+        el(
+          'p',
+          `你在 ${weekDays} 天里留下了 ${weekRows.length} 条记录，${tally(weekRows)[0][0].name}出现得最多。`,
+        ),
+        distribution(weekRows),
+      )
+    } else report.append(el('p', '这一周还没有已打开的记录。'))
+    wrap.append(report)
+    root.replaceChildren(wrap)
+  }
+  render()
+  return {
+    update(next) {
+      rows = next
+      render()
+    },
+    destroy() {
+      dialog?.close()
+    },
+  }
+}
+
+const palettes = {
+  paper: {
+    name: '燕麦纸',
+    background: '#f3ecdf',
+    ink: '#494738',
+    accent: '#777a51',
+    light: '#fbf7ee',
+  },
+  berry: {
+    name: '莓果粉',
+    background: '#f1dce1',
+    ink: '#573948',
+    accent: '#986373',
+    light: '#fff2f1',
+  },
+  dusk: {
+    name: '暮色蓝',
+    background: '#dbe6f0',
+    ink: '#304657',
+    accent: '#59778f',
+    light: '#f0f5f9',
+  },
+}
+function qrStamp(c, value, x, y) {
+  const qr = qrcode(0, 'M')
+  qr.addData(value, 'Byte')
+  qr.make()
+  const n = qr.getModuleCount(),
+    unit = Math.max(1, Math.floor(150 / (n + 8))),
+    size = (n + 8) * unit
+  c.fillStyle = '#fff'
+  c.fillRect(x, y, size, size)
+  c.fillStyle = '#2a322e'
+  for (let r = 0; r < n; r++)
+    for (let col = 0; col < n; col++)
+      if (qr.isDark(r, col))
+        c.fillRect(x + (col + 4) * unit, y + (r + 4) * unit, unit, unit)
+}
+function rounded(c, x, y, w, h, r, color) {
+  c.fillStyle = color
+  c.beginPath()
+  c.roundRect(x, y, w, h, r)
+  c.fill()
+}
+function wrapLine(c, value, width, limit = 2) {
+  const lines = []
+  let part = ''
+  for (const char of value) {
+    if (c.measureText(part + char).width > width) {
+      lines.push(part)
+      part = ''
+    }
+    part += char
+  }
+  if (part) lines.push(part)
+  return lines.length > limit
+    ? [...lines.slice(0, limit - 1), lines[limit - 1].slice(0, -1) + '…']
+    : lines
+}
+function drawCard(canvas, rows, from, to, theme, quote, href) {
+  const c = canvas.getContext('2d'),
+    palette = palettes[theme]
+  canvas.width = 900
+  canvas.height = 1200
+  c.fillStyle = palette.background
+  c.fillRect(0, 0, 900, 1200)
+  rounded(c, 38, 38, 824, 1124, 36, palette.light)
+  c.fillStyle = palette.accent
+  c.font = '500 25px sans-serif'
+  c.fillText('回 声 日 记', 88, 122)
+  c.fillStyle = palette.ink
+  c.font = 'bold 60px serif'
+  c.fillText('心情收集册', 82, 240)
+  c.font = '25px sans-serif'
+  c.fillText(
+    `${from.replaceAll('-', '.')}   —   ${to.replaceAll('-', '.')}`,
+    88,
+    303,
+  )
+  const colors = tally(rows)
+  const specimens = rows.slice(0, 24)
+  specimens.forEach((row, i) => {
+    const x = 145 + (i % 6) * 121,
+      y = 421 + Math.floor(i / 6) * 83,
+      mood = moodOf(row)
+    c.save()
+    c.translate(x, y)
+    c.rotate(Math.sin(i + 1) * 0.16)
+    rounded(c, -41, -32, 82, 64, 30, mood.color)
+    c.textAlign = 'center'
+    c.fillStyle = palette.ink
+    c.font = '31px sans-serif'
+    c.fillText(mood.face, 0, 11)
+    c.restore()
+  })
+  c.fillStyle = palette.ink
+  c.font = 'bold 32px sans-serif'
+  c.fillText(`${rows.length} 个时刻 · ${colors.length} 种心情`, 88, 755)
+  c.font = '30px serif'
+  const line = quote || '把这一刻，留给未来的自己。'
+  wrapLine(c, line.replace(/\s+/g, ' '), 710).forEach((str, i) =>
+    c.fillText(str, 88, 830 + i * 42),
+  )
+  c.strokeStyle = palette.background
+  c.beginPath()
+  c.moveTo(88, 934)
+  c.lineTo(812, 934)
+  c.stroke()
+  qrStamp(c, href, 86, 970)
+  c.fillStyle = palette.ink
+  c.font = 'bold 27px sans-serif'
+  c.fillText('你的今天，是什么颜色？', 275, 1027)
+  c.fillStyle = palette.accent
+  c.font = '22px sans-serif'
+  c.fillText('扫码，记录自己的心情', 275, 1079)
+}
+function control(label, field) {
+  const box = el('label', label)
+  box.append(field)
+  return box
+}
+function publicShareUrl(candidate) {
+  const fallback =
+    'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/'
+  try {
+    const url = new URL(candidate || location.origin)
+    if (
+      url.protocol === 'https:' &&
+      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    )
+      return url.origin + '/'
+  } catch {}
+  return fallback
+}
+export function mountShare(root, options = {}) {
+  let rows = options.rows || [],
+    file = null,
+    generation = 0,
+    dialog = null,
+    refreshPreview = null
+  const isOpen = options.isOpen || defaultOpen
+  function launch() {
+    const box = modal('导出心情卡片')
+    dialog = box
+    const url = publicShareUrl(options.shareUrl)
+    const picker = el('section', undefined, 'rf-card-options')
+    const from = el('input'),
+      to = el('input')
+    from.type = to.type = 'date'
+    from.value = dateKey(shiftDay(new Date(), -6))
+    to.value = dateKey(new Date())
+    const dates = el('div', undefined, 'rf-card-dates')
+    dates.append(control('开始日期', from), control('结束日期', to))
+    const theme = el('select')
+    for (const [id, p] of Object.entries(palettes)) {
+      const opt = el('option', p.name)
+      opt.value = id
+      theme.append(opt)
+    }
+    const hide = el('input')
+    hide.type = 'checkbox'
+    hide.checked = true
+    const privacy = el('label', undefined, 'rf-check')
+    privacy.append(hide, document.createTextNode('隐藏日记原文'))
+    const quote = el('textarea')
+    quote.maxLength = 100
+    quote.rows = 2
+    const quoteLabel = control('卡片上的一句话', quote)
+    quoteLabel.hidden = true
+    const canvas = el('canvas')
+    canvas.setAttribute('aria-label', '即将分享的心情卡片预览')
+    canvas.className = 'rf-preview'
+    const status = el('p', undefined, 'rf-muted')
+    status.setAttribute('role', 'status')
+    function download() {
+      if (!file) return
+      const a = el('a')
+      const src = URL.createObjectURL(file)
+      a.href = src
+      a.download = file.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(src), 10000)
+    }
+    const save = action('保存图片', download),
+      share = action(
+        '分享卡片',
+        async () => {
+          if (!file) return
+          if (!navigator.canShare?.({ files: [file] })) {
+            download()
+            status.textContent = '图片已准备下载，可以转发给朋友。'
+            return
+          }
+          try {
+            await navigator.share({ files: [file], title: '我的心情收集册' })
+          } catch (err) {
+            if (err.name !== 'AbortError')
+              status.textContent = '系统分享暂不可用，可以保存图片后转发。'
+          }
+        },
+        'rf-primary',
+      )
+    function paint(autoQuote) {
+      const version = ++generation
+      file = null
+      save.disabled = share.disabled = true
+      quoteLabel.hidden = hide.checked
+      const valid = from.value && to.value && from.value <= to.value
+      const chosen = valid
+        ? sortNew(
+            rows.filter((r) => {
+              const key = dateKey(new Date(r.time))
+              return isOpen(r) && key >= from.value && key <= to.value
+            }),
+          )
+        : []
+      status.textContent = valid
+        ? chosen.length
+          ? ''
+          : '所选日期没有可导出的记录。'
+        : '请选择有效的起止日期。'
+      canvas.hidden = !chosen.length
+      if (autoQuote)
+        quote.value =
+          chosen
+            .find((r) => r.content?.trim())
+            ?.content.trim()
+            .slice(0, 100) || ''
+      if (!chosen.length) return
+      drawCard(
+        canvas,
+        chosen,
+        from.value,
+        to.value,
+        theme.value,
+        hide.checked ? '' : quote.value,
+        url,
+      )
+      canvas.toBlob((blob) => {
+        if (version !== generation || !box.open) return
+        if (!blob) {
+          status.textContent = '图片生成失败，请重试。'
+          return
+        }
+        file = new File([blob], `回声-${from.value}-${to.value}.png`, {
+          type: 'image/png',
+        })
+        save.disabled = share.disabled = false
+      }, 'image/png')
+    }
+    for (const input of [from, to]) input.onchange = () => paint(true)
+    theme.onchange = () => paint(false)
+    hide.onchange = () => paint(false)
+    quote.oninput = () => paint(false)
+    const actions = el('div', undefined, 'rf-actions')
+    actions.append(save, share)
+    picker.append(dates, control('卡片主题', theme), privacy, quoteLabel)
+    box.append(picker, canvas, status, actions)
+    box.addEventListener(
+      'close',
+      () => {
+        generation++
+        file = null
+      },
+      { once: true },
+    )
+    refreshPreview = () => paint(true)
+    paint(true)
+  }
+  root.replaceChildren(action('导出心情卡片', launch, 'rf-export'))
+  return {
+    update(next) {
+      rows = next
+      if (dialog?.open) refreshPreview?.()
+    },
+    destroy() {
+      generation++
+      file = null
       dialog?.close()
     },
   }
