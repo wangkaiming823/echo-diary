@@ -91,7 +91,7 @@ button {
 
 /* 回声、日历 */
 .rf-tabs {
-  margin: 10px 0 14px;
+  margin-block: 10px 14px;
   padding: 3px;
 }
 .rf-tabs button {
