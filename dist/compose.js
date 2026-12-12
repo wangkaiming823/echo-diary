@@ -1,4 +1,5 @@
 import {faces} from './journal.js'
+import {mountBuddy} from './buddy.js'
 const MOODS = ['平静', '开心', '期待', '难过', '紧张', '疲惫']
 const FEELINGS =
   /开心|高兴|快乐|愉快|喜悦|兴奋|幸福|喜欢|顺利|happy|期待|希望|盼望|盼着|难过|伤心|失落|委屈|想哭|沮丧|sad|紧张|焦虑|担心|忐忑|不安|疲惫|疲倦|累|困倦|疲劳|tired|平静|安心|安稳|放松|踏实/gi
@@ -101,7 +102,7 @@ function localDateTime(value) {
     .slice(0, 16)
 }
 
-function monitorInputVolume(stream, meter) {
+function monitorInputVolume(stream, meter, onLevel) {
   let context, source, interval
   const dispose = () => {
     clearInterval(interval)
@@ -109,6 +110,7 @@ function monitorInputVolume(stream, meter) {
     if (context && context.state !== 'closed') context.close().catch(() => {})
     meter.hidden = true
     meter.value = 0
+    onLevel?.(0)
   }
   try {
     if (!window.AudioContext) return dispose
@@ -133,6 +135,7 @@ function monitorInputVolume(stream, meter) {
             1,
             Math.max(0, (20 * Math.log10(Math.max(rms, 0.001)) + 60) / 60),
           )
+          onLevel?.(meter.value)
         }, 120)
       })
       .catch(dispose)
@@ -177,14 +180,35 @@ export function mountComposer(root, options) {
   const mic = node('button','compose-mic')
   mic.type='button'
   let hold=null, cancelArmed=false, discard=false, beforeHold='', beforeSummary=''
+  const buddyHost=node('div','compose-buddy')
+  const buddy=mountBuddy(buddyHost)
+  buddy.setMood(manualMood)
+  let quietSince=null
+  // 按住期间的姿态：上滑取消区 > 连续 1.5 秒很安静 > 正在听。
+  function holdPose() {
+    if(!hold) return
+    buddy.setState(cancelArmed ? 'cancel' : quietSince!==null && Date.now()-quietSince>=1500 ? 'waiting' : 'listening')
+  }
+  function onLevel(level) {
+    buddy.setLevel(level)
+    if(!hold || !capturing) return
+    if(level>=0.25) quietSince=null
+    else quietSince??=Date.now()
+    holdPose()
+  }
+  function clearDenied() {
+    if(buddy.element.dataset.state==='denied') {buddy.say('');buddy.setState('idle')}
+  }
   function beginHold(key,y) {
     if(hold || busy || capturing) return
     hold={key,y};cancelArmed=false;discard=false;beforeHold=content;beforeSummary=summary
+    quietSince=null;buddy.say('');buddy.setState('listening')
     startRecording()
   }
   function endHold(cancel) {
     if(!hold) return
-    hold=null;cancelArmed=false;discard=cancel
+    hold=null;cancelArmed=false;discard=cancel;quietSince=null
+    buddy.setState(cancel ? 'cancel' : 'done', cancel ? 600 : 900)
     if(cancel && capturing) {content=beforeHold;summary=beforeSummary;touch();update()}
     stopRecording()
   }
@@ -195,6 +219,7 @@ export function mountComposer(root, options) {
   mic.onpointermove=e=>{
     if(hold?.key!==e.pointerId) return
     cancelArmed=hold.y-e.clientY>=56
+    holdPose()
     if(capturing) updateClock()
   }
   mic.onpointerup=e=>{if(hold?.key===e.pointerId) endHold(hold.y-e.clientY>=56)}
@@ -230,7 +255,7 @@ export function mountComposer(root, options) {
   const moodLabel=node('div','compose-mood','此刻是什么心情？')
   const choices=node('div','mood-choices')
   const moodButtons=MOODS.map((name,i)=>{
-    const b=makeButton('mood-option','',()=>{manualMood=i;touch();update()})
+    const b=makeButton('mood-option','',()=>{manualMood=i;buddy.setMood(i);touch();update()})
     b.append(node('b','',faces[i]),node('span','',name));b.setAttribute('aria-label',name)
     choices.append(b);return b
   })
@@ -296,7 +321,7 @@ export function mountComposer(root, options) {
     )
   const fallback=makeButton('compose-link','用文字记录',()=>{words.hidden=false;words.focus()})
   words.hidden=!record?.content
-  shell.append(voice,fallback,words,mediaList,review,extras,extra,status)
+  shell.append(buddyHost,voice,fallback,words,mediaList,review,extras,extra,status)
   root.replaceChildren(shell)
 
   function snapshot() {
@@ -434,6 +459,7 @@ export function mountComposer(root, options) {
     })
   }
   words.oninput = () => {
+    clearDenied()
     content = words.value
     summary = ''
     touch()
@@ -537,7 +563,7 @@ export function mountComposer(root, options) {
         if (alive) status.textContent = '录音中断，请检查麦克风后重试。'
       }
       instance.start(500)
-      stopMeter = monitorInputVolume(stream, meter)
+      stopMeter = monitorInputVolume(stream, meter, onLevel)
       startedAt = Date.now()
       capturing = true
       busy = false
@@ -603,6 +629,8 @@ export function mountComposer(root, options) {
       capturing = false
       recorder = null
       if (alive) {
+        if(hold) {hold=null;cancelArmed=false}
+        buddy.setState('denied');buddy.say('写给我也行')
         words.hidden=false;voiceLabel.textContent = '麦克风不可用，可以写下这段话。'
         update()
       }
@@ -636,10 +664,17 @@ export function mountComposer(root, options) {
         time: record?.time ?? Date.now(),
         content: trimmed,
         media: attachments,
-        mood: manualMood ?? analyzeMood(trimmed),
+        mood: manualMood,
         summary: summary || summarizeText(trimmed),
         openAt,
         seen: record?.seen || false,
+      }, {
+        // 保存成功后由调用方在换成日记卡之前等这一下小跳。
+        celebrate: () => {
+          if (!alive) return
+          buddy.setState('saved')
+          return new Promise((resolve) => setTimeout(resolve, buddy.motionMs(450)))
+        },
       })
       await discardDraft()
       if (alive) {
@@ -649,6 +684,7 @@ export function mountComposer(root, options) {
         summary = ''
         sealed = false
         noteID = crypto.randomUUID()
+        buddy.setMood(null)
         status.textContent = asCapsule ? '胶囊已封存' : '记录已保存'
         updateMedia()
       }
@@ -674,6 +710,7 @@ export function mountComposer(root, options) {
         draft)
       if (options.startSealed) sealed = true
       attachments = draft.media || []
+      buddy.setMood(manualMood)
       status.textContent = '已恢复本设备上的草稿'
     })
     .catch(() => {
@@ -704,6 +741,7 @@ export function mountComposer(root, options) {
       releaseTracks()
       for (const url of mediaURLs) URL.revokeObjectURL(url)
       mediaURLs.clear()
+      buddy.destroy()
     },
   }
 }

@@ -1,0 +1,410 @@
+/* 陪伴云朵。只对 transform / opacity 做动画；颜色用 fill 过渡。 */
+.buddy {
+  --bd-size: 132px;
+  --bd-ink: #4a5a4c;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  margin: 0 auto;
+}
+.buddy [hidden] {
+  display: none !important;
+}
+.bd-svg {
+  display: block;
+  width: var(--bd-size);
+  height: auto;
+  overflow: visible;
+}
+.bd-svg g,
+.bd-svg ellipse,
+.bd-svg circle,
+.bd-svg path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.bd-outline {
+  fill: var(--bd-ink);
+  stroke: var(--bd-ink);
+  stroke-width: 5;
+}
+.bd-body,
+.bd-paw {
+  fill: var(--bd-fill);
+  transition: fill 0.35s ease;
+}
+.bd-paw {
+  fill: color-mix(in srgb, var(--bd-fill) 82%, var(--bd-ink));
+  stroke: var(--bd-ink);
+  stroke-width: 2.5;
+}
+.bd-eye {
+  fill: var(--bd-ink);
+}
+.bd-cheek {
+  fill: #ef9f96;
+  opacity: 0.45;
+}
+.bd-mouth {
+  fill: none;
+  stroke: var(--bd-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bd-shadow {
+  fill: var(--bd-ink);
+  opacity: 0.12;
+}
+.bd-pen {
+  opacity: 0;
+  transform: rotate(18deg) scale(0.6);
+  stroke: var(--bd-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.bd-pen rect {
+  fill: #e9b44c;
+}
+.bd-pen path {
+  fill: #f6e3c0;
+}
+.bd-bubble {
+  position: relative;
+  max-width: 15em;
+  margin: 0 0 6px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--bd-ink);
+  border-radius: 14px;
+  background: #fffdf7;
+  color: var(--bd-ink);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.bd-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 9px;
+  height: 9px;
+  margin-left: -5px;
+  border: solid var(--bd-ink);
+  border-width: 0 1.5px 1.5px 0;
+  background: #fffdf7;
+  transform: rotate(45deg);
+}
+
+/* 平移、倾斜、伸缩分在三层，互不覆盖 */
+.bd-float,
+.bd-tilt,
+.bd-squash,
+.bd-paw,
+.bd-pen,
+.bd-eye {
+  transition: transform 0.28s ease, opacity 0.2s ease;
+}
+.bd-float {
+  animation: bd-float 3.8s ease-in-out infinite;
+}
+.bd-shadow {
+  animation: bd-shadow 3.8s ease-in-out infinite;
+}
+.bd-svg .bd-tilt {
+  transform-origin: 50% 100%;
+}
+.bd-svg .bd-squash {
+  transform-origin: 50% 100%;
+  animation: bd-breathe 4.4s ease-in-out infinite;
+}
+.bd-eyes {
+  animation: bd-blink 5.6s var(--blink-delay, 0s) infinite;
+}
+
+/* 心情：只改表情和颜色 */
+.buddy[data-mood='1'] .bd-eye {
+  transform: scaleY(0.75);
+}
+.buddy[data-mood='2'] .bd-eye {
+  transform: scale(1.12);
+}
+.buddy[data-mood='3'] .bd-eye {
+  transform: translateY(1px) scaleY(0.85);
+}
+.buddy[data-mood='4'] .bd-eye {
+  transform: scale(0.8);
+}
+.buddy[data-mood='5'] .bd-eye {
+  transform: translateY(2px) scaleY(0.35);
+}
+.buddy[data-mood='neutral'] .bd-cheek,
+.buddy[data-mood='5'] .bd-cheek {
+  opacity: 0.25;
+}
+
+/* listening：眼睛睁大，身体跟音量起伏 */
+.buddy[data-state='listening'] .bd-eye,
+.buddy[data-state='waiting'] .bd-eye {
+  transform: scale(1.25);
+}
+.buddy[data-state='listening'] .bd-squash,
+.buddy[data-state='waiting'] .bd-squash {
+  animation: none;
+  transition: transform 0.08s linear;
+  transform: scale(
+    calc(1 + var(--level) * 0.06),
+    calc(1 + var(--level) * 0.12)
+  );
+}
+
+/* waiting：歪头等待 */
+.buddy[data-state='waiting'] .bd-tilt {
+  transform: rotate(-10deg);
+  transition-duration: 0.5s;
+}
+
+/* cancel：缩一下，捂眼 */
+.buddy[data-state='cancel'] .bd-squash {
+  animation: none;
+  transform: scale(0.86);
+}
+.buddy[data-state='cancel'] .bd-eyes {
+  animation: none;
+}
+.buddy[data-state='cancel'] .bd-paw-l {
+  transform: translate(12px, -29px) scale(1.5);
+}
+.buddy[data-state='cancel'] .bd-paw-r {
+  transform: translate(-12px, -29px) scale(1.5);
+}
+.buddy[data-state='cancel'] .bd-mouth {
+  transform: scale(0.7);
+}
+
+/* done：放松，点一下头 */
+.buddy[data-state='done'] .bd-tilt {
+  animation: bd-nod 0.7s ease-in-out 1;
+}
+.buddy[data-state='done'] .bd-squash {
+  animation: bd-relax 0.7s ease-out 1;
+}
+
+/* saved：小跳一下 */
+.buddy[data-state='saved'] .bd-squash {
+  animation: bd-hop 0.45s cubic-bezier(0.3, 0.7, 0.4, 1) 1;
+}
+.buddy[data-state='saved'] .bd-shadow {
+  animation: bd-hop-shadow 0.45s ease-out 1;
+}
+
+/* denied：举起一支笔 */
+.buddy[data-state='denied'] .bd-pen {
+  opacity: 1;
+  transform: rotate(18deg) scale(1);
+}
+.buddy[data-state='denied'] .bd-paw-r {
+  transform: translate(13px, -12px);
+}
+
+@keyframes bd-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes bd-shadow {
+  50% {
+    transform: scaleX(0.9);
+    opacity: 0.08;
+  }
+}
+@keyframes bd-breathe {
+  50% {
+    transform: scale(1.02, 1.035);
+  }
+}
+@keyframes bd-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes bd-nod {
+  40% {
+    transform: rotate(7deg) translateY(2px);
+  }
+}
+@keyframes bd-relax {
+  0% {
+    transform: scale(1.04, 1.08);
+  }
+  55% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes bd-hop {
+  0% {
+    transform: scale(1.06, 0.92);
+  }
+  45% {
+    transform: translateY(-16px) scale(0.97, 1.05);
+  }
+  80% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+}
+@keyframes bd-hop-shadow {
+  45% {
+    transform: scaleX(0.7);
+    opacity: 0.06;
+  }
+}
+
+/* 减少动态效果：关掉所有动画与位移过渡，只保留换颜色 */
+@media (prefers-reduced-motion: reduce) {
+  .buddy *,
+  .buddy *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .buddy .bd-body,
+  .buddy .bd-paw {
+    transition: fill 0.35s ease !important;
+  }
+}
+
+/* 放置位置 */
+.compose-buddy {
+  display: grid;
+  place-items: end center;
+  min-height: 150px;
+  padding-top: 4px;
+}
+.today-buddy {
+  display: block;
+  margin: 0 auto 6px;
+  width: max-content;
+  border-radius: 28px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.today-buddy .buddy {
+  --bd-size: min(236px, 62vw);
+  transition: transform 0.15s ease;
+}
+/* 气泡时不时冒出来，提示可以点；第一次在打开约 1 秒后出现 */
+.today-buddy .bd-bubble {
+  font-size: 0.95rem;
+  margin-bottom: -14px;
+  animation: bd-peek 10s -5s ease-in-out infinite;
+}
+@keyframes bd-peek {
+  0%,
+  52%,
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  60%,
+  90% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+@media (hover: hover) {
+  .today-buddy:hover .buddy {
+    transform: translateY(-4px);
+  }
+  .today-buddy:hover .bd-bubble {
+    animation-play-state: paused;
+    opacity: 1;
+    transform: none;
+  }
+}
+.today-buddy:active .buddy {
+  transform: scale(0.95);
+}
+.today-buddy:focus-visible {
+  outline: 3px solid var(--accent, #738d78);
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-buddy .buddy {
+    transition: none;
+  }
+  .today-buddy:hover .buddy,
+  .today-buddy:active .buddy {
+    transform: none;
+  }
+  /* 不做出现/消失的动画，气泡一直在 */
+  .today-buddy .bd-bubble {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 今天页：卡片收小，把视觉中心让给云朵 */
+.today-page .almanac {
+  padding: 12px 16px;
+  border-radius: 6px 16px 6px 6px;
+}
+.today-page .dateline {
+  padding-bottom: 6px;
+  font-size: 0.78rem;
+}
+.today-page .dateart {
+  padding: 8px 0 4px;
+}
+.today-page .dateart strong {
+  font-size: 46px;
+}
+.today-page .sun {
+  transform: scale(0.65);
+  transform-origin: right center;
+}
+.today-page .almanac h2 {
+  font-size: 1.15rem;
+}
+.today-page .omens {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+.today-page .prompt {
+  margin: 12px 0;
+  padding: 12px 14px;
+}
+.today-page .prompt h2 {
+  font-size: 1.05rem;
+}
+.today-page .prompt p {
+  font-size: 0.88rem;
+}
+.today-page .prompt .primary {
+  margin-top: 10px;
+}
+.today-page .suggestion {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #d1d7c7);
+  border-radius: 14px;
+  background: #fffdf7;
+  font-size: 0.9rem;
+}
+.today-page .suggestion h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.today-page .suggestion p {
+  margin: 4px 0 0;
+}
