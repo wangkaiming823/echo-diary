@@ -1,5 +1,5 @@
 import {faces,highlights} from './journal.js'
-import {dueCapsules, inJournal, openRecord} from './storage.js'
+import {dueCapsules, inJournal, openRecord, pendingCapsuleCount} from './storage.js'
 import qrcode from './vendor/qrcode.js'
 
 const moods = [
@@ -759,7 +759,7 @@ export function mountEcho(root, options = {}) {
         open.focus()
       }
     }
-    const pending = rows.filter(row => row.openAt && !isOpen(row)).length
+    const pending = pendingCapsuleCount(rows, isOpen)
     badge.textContent = pending > 999 ? '999+' : String(pending)
     badge.hidden = !pending
     capsules.setAttribute('aria-label', pending ? `胶囊，${pending} 颗未到期` : '胶囊')
@@ -816,8 +816,8 @@ function daysInWeek(date) {
   const start = monday(date)
   return Array.from({ length: 7 }, (_, i) => shiftDay(start, i))
 }
-function gridFor(days, grouped, open, compact = false, week = false) {
-  const grid = el('div', undefined, `rf-grid${compact ? ' rf-mini' : ''}`)
+function gridFor(days, grouped, open, week = false) {
+  const grid = el('div', undefined, 'rf-grid')
   for (const w of '一二三四五六日') grid.append(el('small', w))
   if (!week)
     for (let i = 0; i < (days[0].getDay() + 6) % 7; i++) grid.append(el('span'))
@@ -829,7 +829,7 @@ function gridFor(days, grouped, open, compact = false, week = false) {
     const face = el('i', primary?.face || '·')
     face.style.setProperty('--mood', primary?.color || '#eeeae3')
     b.append(face)
-    if (!compact && !week && rows.length > 1) {
+    if (!week && rows.length > 1) {
       const count = el('b', String(rows.length), 'rf-day-count')
       count.setAttribute('aria-hidden', 'true')
       b.append(count)
@@ -894,7 +894,6 @@ export function mountCalendar(root, options = {}) {
         [
           ['week', '周'],
           ['month', '月'],
-          ['year', '年'],
         ],
         period,
         (next) => {
@@ -906,9 +905,7 @@ export function mountCalendar(root, options = {}) {
     const range = el('header', undefined, 'rf-range')
     const move = (dir) => {
       cursor =
-        period === 'year'
-          ? new Date(year + dir, month, 1)
-          : period === 'month'
+        period === 'month'
             ? new Date(year, month + dir, 1)
             : shiftDay(cursor, dir * 7)
       render()
@@ -918,42 +915,30 @@ export function mountCalendar(root, options = {}) {
     prev.setAttribute('aria-label', '上一时段')
     next.setAttribute('aria-label', '下一时段')
     const title =
-      period === 'year'
-        ? `${year} 年`
-        : period === 'month'
+      period === 'month'
           ? `${year} 年 ${month + 1} 月`
           : `${shortDay(week[0])} — ${shortDay(week[6])}`
     range.append(prev, el('strong', title), next)
     wrap.append(range)
-    let groups = []
-    if (period === 'year') {
-      const yearGrid = el('div', undefined, 'rf-year')
-      for (let m = 0; m < 12; m++) {
-        const days = monthDays(year, m),
-          section = el('section')
-        section.append(
-          el('h3', `${m + 1} 月`),
-          gridFor(days, grouped, showDate, true),
-        )
-        yearGrid.append(section)
-        groups.push({
-          label: `${m + 1}月`,
-          items: days.flatMap((d) => grouped.get(dateKey(d)) || []),
-        })
-      }
-      wrap.append(yearGrid)
-    } else {
-      const days = period === 'week' ? week : monthDays(year, month)
-      wrap.append(gridFor(days, grouped, showDate, false, period === 'week'))
-      groups = days.map((d) => ({
-        label: `${d.getDate()}日`,
-        items: grouped.get(dateKey(d)) || [],
-      }))
-    }
-    const rangeRows = groups.flatMap((g) => g.items),
+    const days = period === 'week' ? week : monthDays(year, month)
+    wrap.append(gridFor(days, grouped, showDate, period === 'week'))
+    // 本周回声固定展示最近七天。
+    const today = new Date(),
+      groups = Array.from({ length: 7 }, (_, i) => {
+        const d = shiftDay(today, i - 6)
+        return {
+          label: i === 6 ? '今天' : `${d.getDate()}日`,
+          items: grouped.get(dateKey(d)) || [],
+        }
+      })
+    const recentRows = groups.flatMap((g) => g.items),
+      recentDays = groups.filter((g) => g.items.length).length,
       high = Math.max(1, ...groups.map((g) => g.items.length))
-    const chart = el('section', undefined, 'rf-chart')
-    chart.append(el('h3', '心情趋势'))
+    const report = el('section', undefined, 'rf-chart rf-weekreport')
+    report.append(
+      el('h3', '本周回声'),
+      el('small', `${shortDay(shiftDay(today, -6))} — ${shortDay(today)}`),
+    )
     const bars = el('div', undefined, 'rf-bars')
     for (const group of groups) {
       const count = group.items.length,
@@ -973,24 +958,16 @@ export function mountCalendar(root, options = {}) {
       slot.append(b, el('small', group.label))
       bars.append(slot)
     }
-    chart.append(bars, distribution(rangeRows))
-    wrap.append(chart)
-    const weekRows = week.flatMap((d) => grouped.get(dateKey(d)) || []),
-      weekDays = week.filter((d) => grouped.has(dateKey(d))).length
-    const report = el('section', undefined, 'rf-weekreport')
-    report.append(
-      el('h3', '本周回声'),
-      el('small', `${shortDay(week[0])} — ${shortDay(week[6])}`),
-    )
-    if (weekRows.length) {
+    report.append(bars)
+    if (recentRows.length) {
       report.append(
         el(
           'p',
-          `你在 ${weekDays} 天里留下了 ${weekRows.length} 条记录，${tally(weekRows)[0][0].name}出现得最多。`,
+          `你在 ${recentDays} 天里留下了 ${recentRows.length} 条记录，${tally(recentRows)[0][0].name}出现得最多。`,
         ),
-        distribution(weekRows),
+        distribution(recentRows),
       )
-    } else report.append(el('p', '这一周还没有已打开的记录。'))
+    } else report.append(el('p', '过去七天还没有已打开的记录。'))
     wrap.append(report)
     root.replaceChildren(wrap)
   }

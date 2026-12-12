@@ -8,6 +8,10 @@ export const openRecord = (row) =>
 
 export const inJournal = (row) => openRecord(row) && (!row.openAt || Boolean(row.seen))
 
+export function pendingCapsuleCount(rows, isOpen = openRecord) {
+  return rows.filter(row => row.openAt && !isOpen(row)).length
+}
+
 export function dueCapsules(rows, isOpen = openRecord) {
   return rows.filter(row => row.openAt && !row.seen && isOpen(row))
     .sort((a, b) => a.openAt - b.openAt || a.time - b.time)
@@ -94,12 +98,77 @@ function checkedLocalRow(row) {
   if (!metadata) throw Error('日记整理字段格式无效')
   return { ...row, ...metadata }
 }
+// Fictional guest journal, oldest to newest. Each day has a diary and a letter.
+const guestMonth = [
+  [0, '窗台的薄荷', '剪下两片薄荷放进水杯，整张书桌都有清凉的味道。', '薄荷冒出第三对叶子了吗？'],
+  [1, '早餐摊记住了我', '老板没等我开口就问，今天也是少辣吗。我笑了一路。', '记得把这份熟悉传给别人。'],
+  [4, '发言前的十分钟', '轮到我介绍方案时手心发热，好在第一句话练过好多遍。', '下一次上台前，回来看看今天。'],
+  [2, '窗边的位置', '在图书馆借到想读很久的散文集，借书单夹在第一页。', '读完以后，哪一页最想折角？'],
+  [5, '早一点关灯', '回到家只煮了一碗面。决定把没洗的杯子留给明早。', '希望那天的你睡够了。'],
+  [3, '一场没赴成的约', '朋友临时取消野餐，冰箱里的葡萄已经洗好了。', '下次见面，把葡萄一起带上。'],
+  [1, '重逢的老歌', '公交车上听到中学时喜欢的歌，居然还记得副歌。', '给过去那个戴耳机的人点首歌。'],
+  [0, '雨落在遮阳棚上', '伞忘在公司了，索性在屋檐下听完一整场小雨。', '你还记得那阵不着急的雨声吗？'],
+  [2, '第一次做面包', '揉面比想象中费劲，看着面团慢慢长大倒很开心。', '下一炉想加什么馅？'],
+  [4, '按下发送', '邮件在草稿箱里躺了半天，检查过附件以后终于发出去了。', '后来收到回信了吗？'],
+  [1, '猫给我让了半张椅子', '楼下的橘猫把尾巴收了收，我们分着晒了十分钟太阳。', '给那位不说话的邻居留个座。'],
+  [5, '末班车靠窗', '夜班车晃得人犯困，玻璃上映着一排橙色路灯。', '下次忙完也给自己留一顿热饭。'],
+  [0, '收拾抽屉', '把散落的票根夹进本子，意外拼出几次忘记的小旅行。', '别丢掉那张字迹模糊的车票。'],
+  [3, '空出来的花盆', '养了很久的小花没挺过这次降温，还是舍不得扔掉花盆。', '等春天给这个位置种点新的吧。'],
+  [1, '球场的最后一分', '我们都没记住比分，却记住了那个擦网又落下的球。', '下次约球记得带水。'],
+  [2, '地图上的蓝线', '给周末散步画了一条陌生路线，终点是一家小书店。', '那家店里有没有让你停下来的书？'],
+  [4, '电梯里的深呼吸', '带着改了三版的稿子去开会，电梯每一层都停得好慢。', '紧张的时候先把第一句话说完。'],
+  [0, '厨房的节拍', '番茄在锅里咕嘟作响，等汤的时候正好把碗都洗了。', '以后再忙也想给自己煮一次汤。'],
+  [5, '散步只走半圈', '今天腿很沉，走到桥边就回家了，晚风倒是刚刚好。', '半圈也算出门。'],
+  [1, '走错路遇见花店', '绕路买到一枝黄色洋桔梗，插在空玻璃瓶里正合适。', '花开了几天？'],
+  [3, '车站挥手', '送朋友上车，回家的路突然安静下来。我们约好下次视频。', '打开时给远方的人打个电话吧。'],
+  [2, '报名陶艺课', '挑了周六上午的课，想做一个两只手都能捧住的杯子。', '杯口歪一点也没关系。'],
+  [0, '把手机放远一点', '午饭时坐到树下，才发现楼前的鸟叫声分了好几种。', '今天也听一听窗外吧。'],
+  [4, '演出前的空座位', '彩排时看着空观众席有点发怵，和身旁的人一起数了四拍。', '请记住有人在帮你数拍子。'],
+  [1, '掌声落下来', '最后一个音落下时大家同时笑了，那一刻比录音更清楚。', '留一份掌声给排练的自己。'],
+  [5, '给周末留白', '取消闹钟，把待办清单折起来，下午只打算晾一床被子。', '打开时摸摸晒过太阳的被角。'],
+  [3, '迟到的道别', '整理相册翻到旧房间，才发现搬走时忘了拍下窗外的树。', '把记得的样子画下来也好。'],
+  [2, '新的跑步路线', '找到一段沿河的小路，明天想试着跑到第二座桥。', '跑到了哪里？写一句告诉我。'],
+  [1, '隔着屏幕一起吃饭', '和朋友开着视频各自做晚饭，一边切菜一边交换今天的小事。', '下回轮到你教我做那道菜。'],
+  [0, '今天的天空', '傍晚抬头时云边亮了一圈。站在路口，安静地看完了这次绿灯。', '未来的你，抬头看看今天的天空。'],
+]
+
+let guestSetup
+function prepareGuestMonth() {
+  if (!guestSetup) guestSetup = transaction('readwrite', (records) => {
+    const marker = 'guest-month-samples-v1'
+    const check = records.getKey(marker)
+    check.onsuccess = () => {
+      if (check.result !== undefined) return
+      const now = Date.now()
+      guestMonth.forEach(([mood, title, note, letter], i) => {
+        const day = new Date(now)
+        day.setDate(day.getDate() - (guestMonth.length - 1 - i))
+        day.setHours(9 + i % 6, (i * 7) % 60, 0, 0)
+        const time = Math.min(day.getTime(), now - 60000)
+        const base = { account: '访客', mood, media: [], seen: false }
+        const label = '示例 · ' + title
+        records.add({ ...base, id: crypto.randomUUID(), time, summary: label,
+          content: label + '。' + note, openAt: null })
+        const seen = i % 5 === 0
+        const ready = seen || i % 5 === 1
+        records.add({ ...base, id: crypto.randomUUID(), time: time + 30000,
+          summary: label + '的回信', content: '示例胶囊 · ' + title + '。' + letter,
+          openAt: ready ? time + 45000 : now + (1 + i % 14) * 86400000,
+          seen, reply: seen ? '再读到这一天，还是想把这个瞬间留下来。' : '' })
+      })
+      records.add({ id: marker })
+    }
+  }).catch((error) => { guestSetup = undefined; throw error })
+  return guestSetup
+}
+
 export class DiaryStore {
   constructor(name, cloud) {
     this.name = name
     this.cloud = cloud
   }
   async list() {
+    if (!this.cloud && this.name === '访客') await prepareGuestMonth()
     const records = this.cloud
       ? (await api('records')).records.map(unpack)
       : (await transaction('readonly', (store) => store.getAll())).filter(
@@ -235,37 +304,5 @@ export class DiaryStore {
       for (const row of additions) s.add(row)
     })
     return { imported: additions.length }
-  }
-}
-export class DiaryIndex {
-  constructor() {
-    this.forward = new Map()
-    this.inverted = new Map()
-  }
-  rebuild(rows) {
-    this.forward.clear()
-    this.inverted.clear()
-    for (const row of rows.filter(inJournal)) {
-      this.forward.set(row.id, row)
-      for (const ch of new Set((row.content || '').toLocaleLowerCase())) {
-        if (!this.inverted.has(ch)) this.inverted.set(ch, new Set())
-        this.inverted.get(ch).add(row.id)
-      }
-    }
-  }
-  search(query) {
-    const term = query.trim().toLocaleLowerCase()
-    if (!term) return []
-    const sets = [...new Set(term)].map((ch) => this.inverted.get(ch))
-    if (sets.some((set) => !set)) return []
-    sets.sort((a, b) => a.size - b.size)
-    return [...sets[0]]
-      .filter((id) => sets.every((set) => set.has(id)))
-      .map((id) => this.forward.get(id))
-      .filter(
-        (row) =>
-          inJournal(row) && row.content.toLocaleLowerCase().includes(term),
-      )
-      .sort((a, b) => b.time - a.time)
   }
 }

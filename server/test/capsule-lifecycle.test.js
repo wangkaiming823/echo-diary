@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { capsuleOpenTime } from '../../dist/compose.js'
-import { DiaryIndex, dueCapsules, inJournal } from '../../dist/storage.js'
+import { dueCapsules, inJournal, pendingCapsuleCount } from '../../dist/storage.js'
 import { recommendations } from '../../dist/journal.js'
 
 test('胶囊预设保留当地钟点，跨月或闰年时落在有效日期', () => {
@@ -16,7 +16,7 @@ test('胶囊预设保留当地钟点，跨月或闰年时落在有效日期', ()
   assert.ok(Number.isNaN(capsuleOpenTime('custom', '', start)))
 })
 
-test('到期可提醒，拆开后才可搜索并参与高光', () => {
+test('角标只统计未到期胶囊，到期可提醒，拆开后才参与高光', () => {
   const now = Date.now()
   const base = {time: now - 8 * 86400000, content: '那天去跑步', mood: 1}
   const localLocked = {...base, id: 'future', openAt: now + 86400000}
@@ -26,11 +26,10 @@ test('到期可提醒，拆开后才可搜索并参与高光', () => {
   const opened = {...ready, id: 'opened', seen: true}
   const diary = {...base, id: 'diary'}
   const rows = [readyLater, localLocked, serverLocked, opened, ready, diary]
-  const index = new DiaryIndex()
-  index.rebuild(rows)
+  assert.equal(pendingCapsuleCount(rows), 2)
+  assert.equal(pendingCapsuleCount([diary, ready, readyLater, opened]), 0)
   assert.deepEqual(dueCapsules(rows).map(r => r.id), ['ready', 'later'])
   assert.deepEqual(rows.filter(inJournal).map(r => r.id), ['opened', 'diary'])
-  assert.deepEqual(index.search('跑步').map(r => r.id), ['opened', 'diary'])
   const echoes = recommendations({time: now, content: '今天又去跑步', mood: 1}, rows)
   assert.deepEqual(echoes.cards.map(r => r.id).sort(), ['diary', 'opened'])
 })
