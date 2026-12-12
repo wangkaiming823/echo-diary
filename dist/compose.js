@@ -1,5 +1,5 @@
+import {faces} from './journal.js'
 const MOODS = ['平静', '开心', '期待', '难过', '紧张', '疲惫']
-const TOY_POSES = [0, 1, 2, 5, 4, 7]
 const FEELINGS =
   /开心|高兴|快乐|愉快|喜悦|兴奋|幸福|喜欢|顺利|happy|期待|希望|盼望|盼着|难过|伤心|失落|委屈|想哭|沮丧|sad|紧张|焦虑|担心|忐忑|不安|疲惫|疲倦|累|困倦|疲劳|tired|平静|安心|安稳|放松|踏实/gi
 const MOOD_GROUPS = [
@@ -145,7 +145,6 @@ function monitorInputVolume(stream, meter) {
 export function mountComposer(root, options) {
   const {
     account,
-    mode = 'today',
     record,
     onSave,
     onDelete,
@@ -153,7 +152,6 @@ export function mountComposer(root, options) {
     transcribe,
     smartSummary,
   } = options
-  const home = mode === 'today'
   const key = JSON.stringify([account, record?.id || 'new'])
   let content = record?.content || ''
   let attachments = [...(record?.media || [])]
@@ -176,21 +174,41 @@ export function mountComposer(root, options) {
   let customDate = ''
   let noteID = record?.id || crypto.randomUUID()
   const mediaURLs = new Set()
-  const shell = node(
-    'section',
-    'echo-composer' + (home ? ' today-compose' : ' full-compose'),
-  )
-  const character = node('div', 'echo-plush')
-  character.setAttribute('role', 'img')
-  const intro = node('div', 'compose-intro')
-  intro.append(character)
-  const mic = makeButton('compose-mic', '', () =>
-    capturing ? stopRecording() : startRecording(),
-  )
+  const shell=node('section','echo-composer full-compose')
+  const mic = node('button','compose-mic')
+  mic.type='button'
+  let hold=null, cancelArmed=false, discard=false, beforeHold='', beforeSummary=''
+  function beginHold(key,y) {
+    if(hold || busy || capturing) return
+    hold={key,y};cancelArmed=false;discard=false;beforeHold=content;beforeSummary=summary
+    startRecording()
+  }
+  function endHold(cancel) {
+    if(!hold) return
+    hold=null;cancelArmed=false;discard=cancel
+    if(cancel && capturing) {content=beforeHold;summary=beforeSummary;touch();update()}
+    stopRecording()
+  }
+  mic.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || busy || hold) return
+    e.preventDefault();mic.setPointerCapture(e.pointerId);beginHold(e.pointerId,e.clientY)
+  }
+  mic.onpointermove=e=>{
+    if(hold?.key!==e.pointerId) return
+    cancelArmed=hold.y-e.clientY>=56
+    if(capturing) updateClock()
+  }
+  mic.onpointerup=e=>{if(hold?.key===e.pointerId) endHold(hold.y-e.clientY>=56)}
+  mic.onpointercancel=mic.onlostpointercapture=e=>{if(hold?.key===e.pointerId) endHold(true)}
+  mic.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat) beginHold(e.key,0)}}
+  mic.onkeyup=e=>{if(hold?.key===e.key){e.preventDefault();endHold(false)}}
+  mic.oncontextmenu=e=>e.preventDefault()
+  const interrupt=()=>endHold(true)
+  window.addEventListener('blur',interrupt)
   const micIcon = node('span', 'mic-glyph')
   micIcon.setAttribute('aria-hidden', 'true')
   mic.append(micIcon)
-  const voiceLabel = node('p', 'voice-label', '点一下，说说今天')
+  const voiceLabel = node('p', 'voice-label', '按住说话，松手结束，上滑取消')
   const voice = node('div', 'voice-controls')
   const meter = node('meter', 'compose-level')
   meter.setAttribute('aria-label', '麦克风输入音量')
@@ -200,9 +218,7 @@ export function mountComposer(root, options) {
   meter.hidden = true
   voice.append(mic, voiceLabel, meter)
   const words = node('textarea', 'compose-words')
-  words.placeholder = home
-    ? '说的话会出现在这里，也可以打字…'
-    : '此刻，发生了什么？'
+  words.placeholder='此刻，发生了什么？'
   words.setAttribute('aria-label', '日记正文')
   const uploadLabel = node('label', 'attachment-label', '＋ 图片、视频或音频')
   const upload = node('input', 'attachment-input')
@@ -212,11 +228,14 @@ export function mountComposer(root, options) {
   uploadLabel.append(upload)
   const mediaList = node('div', 'compose-media')
   const review = node('div', 'compose-review')
-  const moodLabel = node('label', 'compose-mood', '此刻的心情')
-  const moodPicker = node('select', '')
-  moodPicker.add(new Option('自动识别', 'auto'))
-  MOODS.forEach((mood, i) => moodPicker.add(new Option(mood, String(i))))
-  moodLabel.append(moodPicker)
+  const moodLabel=node('div','compose-mood','此刻是什么心情？')
+  const choices=node('div','mood-choices')
+  const moodButtons=MOODS.map((name,i)=>{
+    const b=makeButton('mood-option','',()=>{manualMood=i;touch();update()})
+    b.append(node('b','',faces[i]),node('span','',name));b.setAttribute('aria-label',name)
+    choices.append(b);return b
+  })
+  moodLabel.append(choices)
   const delay = node('select', '')
   for (const [id, label] of [
     ['1', '明天'],
@@ -241,7 +260,7 @@ export function mountComposer(root, options) {
     sealed = true
     touch()
     update()
-    delay.focus()
+    extras.open=true;delay.focus()
   })
   const cancelSeal = makeButton('compose-link', '取消封存', () => {
     sealed = false
@@ -249,8 +268,10 @@ export function mountComposer(root, options) {
     update()
   })
   const actions = node('div', 'compose-actions')
-  actions.append(saveButton, sealButton, cancelSeal)
-  review.append(moodLabel, delayLabel, actions)
+  const extras=node('details','compose-extras')
+  extras.append(node('summary','','附件与时间胶囊'),uploadLabel,sealButton,delayLabel,cancelSeal)
+  actions.append(saveButton)
+  review.append(moodLabel,actions)
   const status = node('p', 'compose-status')
   status.setAttribute('role', 'status')
   const extra = node('div', 'compose-edit-actions')
@@ -274,9 +295,9 @@ export function mountComposer(root, options) {
         }
       }),
     )
-  if (home) shell.append(intro, voice, words)
-  else shell.append(words, uploadLabel, voice)
-  shell.append(mediaList, review, extra, status)
+  const fallback=makeButton('compose-link','用文字记录',()=>{words.hidden=false;words.focus()})
+  words.hidden=!record?.content
+  shell.append(voice,fallback,words,mediaList,review,extras,extra,status)
   root.replaceChildren(shell)
 
   function snapshot() {
@@ -312,18 +333,14 @@ export function mountComposer(root, options) {
     await mutateDraft('delete', key).catch(() => {})
   }
   function update() {
-    const activeMood = manualMood ?? analyzeMood(content)
-    const pose = TOY_POSES[activeMood]
-    character.style.backgroundPosition = `${((pose % 4) * 100) / 3}% ${Math.floor(pose / 4) * 100}%`
-    character.setAttribute('aria-label', `芽芽兔，${MOODS[activeMood]}`)
-    moodPicker.options[0].text = `自动 · ${MOODS[analyzeMood(content)]}`
-    moodPicker.value = manualMood === null ? 'auto' : String(manualMood)
+    for (const [i,b] of moodButtons.entries()) b.setAttribute('aria-pressed',String(i===manualMood))
+    if(content) words.hidden=false
     words.value = content
     words.readOnly = busy || capturing
     const hasContent = Boolean(content.trim() || attachments.length)
-    mic.disabled = busy
+    mic.disabled = busy && !hold
     mic.classList.toggle('listening', capturing)
-    mic.setAttribute('aria-label', capturing ? '结束录音' : '开始录音')
+    mic.setAttribute('aria-label', '按住说话，松手结束，上滑取消')
     mic.setAttribute('aria-pressed', String(capturing))
     upload.disabled = busy || capturing
     review.hidden = !hasContent || capturing
@@ -335,13 +352,14 @@ export function mountComposer(root, options) {
     customInput.hidden = duration !== 'custom'
     delay.value = duration
     customInput.value = customDate
+    if(sealed) extras.open=true
     for (const e of [
       saveButton,
       sealButton,
       cancelSeal,
       delay,
       customInput,
-      moodPicker,
+      ...moodButtons,
       ...extra.children,
     ])
       e.disabled = busy || capturing
@@ -437,11 +455,6 @@ export function mountComposer(root, options) {
     updateMedia()
     update()
   }
-  moodPicker.onchange = () => {
-    manualMood = moodPicker.value === 'auto' ? null : Number(moodPicker.value)
-    touch()
-    update()
-  }
   delay.onchange = () => {
     duration = delay.value
     if (duration === 'custom' && !customDate)
@@ -456,7 +469,7 @@ export function mountComposer(root, options) {
 
   function updateClock() {
     const seconds = Math.floor((Date.now() - startedAt) / 1000)
-    voiceLabel.textContent = `${recordingStatus} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    voiceLabel.textContent = `${cancelArmed ? '松手取消本段' : recordingStatus} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   }
   function releaseTracks() {
     stopMeter?.()
@@ -484,7 +497,9 @@ export function mountComposer(root, options) {
       const acquired = await navigator.mediaDevices.getUserMedia({
         audio: true,
       })
-      if (!alive) {
+      if (!alive || !hold) {
+        busy=false
+        if(alive) {voiceLabel.textContent='麦克风已就绪，再按住说话。';update()}
         acquired.getTracks().forEach((track) => track.stop())
         return
       }
@@ -506,14 +521,14 @@ export function mountComposer(root, options) {
         recognition = null
         recorder = null
         const type = instance.mimeType || chunks[0]?.type || 'audio/webm'
-        if (chunks.length)
+        if (chunks.length && !discard)
           attachments = [
             ...attachments,
             { name: '我的录音', type, blob: new Blob(chunks, { type }) },
           ]
         if (!alive) return
-        voiceLabel.textContent = chunks.length
-          ? '录音已保留，再点可继续录'
+        voiceLabel.textContent = discard ? '本段已取消' : chunks.length
+          ? '录音已保留，可按住继续录'
           : '未取得录音，请重试'
         touch()
         updateMedia()
@@ -527,7 +542,7 @@ export function mountComposer(root, options) {
       startedAt = Date.now()
       capturing = true
       busy = false
-      recordingStatus = '录音中，再点结束'
+      recordingStatus = '录音中，松手结束，上滑取消'
       const API = window.SpeechRecognition || window.webkitSpeechRecognition
       if (API) {
         try {
@@ -542,7 +557,7 @@ export function mountComposer(root, options) {
             before = content
           }
           speech.onresult = (event) => {
-            if (!alive || recognition !== speech) return
+            if (!alive || discard || recognition !== speech) return
             content =
               before +
               (before ? '\n' : '') +
@@ -589,13 +604,14 @@ export function mountComposer(root, options) {
       capturing = false
       recorder = null
       if (alive) {
-        voiceLabel.textContent = '无法开启麦克风，可以打字或在＋页上传音频'
+        words.hidden=false;voiceLabel.textContent = '麦克风不可用，可以写下这段话。'
         update()
       }
     }
   }
   async function save(asCapsule) {
     if (busy || capturing || (!content.trim() && !attachments.length)) return
+    if (manualMood===null) {status.textContent='选一个最贴近此刻的心情。';moodButtons[0].focus();return}
     let openAt = record?.openAt || 0
     if (asCapsule) {
       openAt =
@@ -653,7 +669,7 @@ export function mountComposer(root, options) {
     }
   }
   function onVisibility() {
-    if (document.hidden) persistDraft()
+    if (document.hidden) {interrupt();persistDraft()}
   }
   window.addEventListener('pagehide', persistDraft)
   document.addEventListener('visibilitychange', onVisibility)
@@ -683,6 +699,7 @@ export function mountComposer(root, options) {
     isRecording: () => capturing || busy,
     destroy() {
       if (!alive) return
+      interrupt();window.removeEventListener('blur',interrupt)
       alive = false
       clearInterval(timer)
       persistDraft()
