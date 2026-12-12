@@ -77,7 +77,7 @@
 }
 .rf-pool {
   width: 100%;
-  height: clamp(300px, 53dvh, 520px);
+  height: clamp(240px, calc(var(--phone-height) * .53), 520px);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -86,11 +86,42 @@
     radial-gradient(ellipse at 22% 12%, #fffaf0, transparent 67%),
     linear-gradient(145deg, #f6f1e7 15%, #f0eee4 58%, #e5e8de);
 }
+.rf-field-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-inline: 4px;
+}
 .rf-field-hint {
-  margin: 12px 0 0;
-  font-size: .85rem;
-  text-align: center;
+  flex: 1 1 8em;
+  margin: 0;
+  font-size: .8125rem;
+  line-height: 1.5;
   color: #626b60;
+}
+.rf-compose-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 4px 2px;
+  border-radius: 4px;
+  background: transparent;
+  color: #465f4b;
+  font-size: .875rem;
+  font-weight: 500;
+}
+.rf-envelope::before {
+  content: '✉︎';
+  font-size: 1.05em;
+}
+@media (hover: hover) {
+  .rf-compose-capsule:hover {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
 }
 .rf-pool[hidden],
 .rf-preview[hidden],
@@ -230,11 +261,54 @@
 .rf-capsule[data-state='ready'] small {
   font-weight: 700;
 }
+.rf-capsule[data-state='ready']:not([data-dragging]) { z-index: 1; }
+.rf-capsule[data-state='ready'] .rf-skin {
+  box-shadow: inset 2px 3px 10px #fff4d659, inset -5px -7px 15px #536e721a,
+    0 0 0 2px #fff2c6, 0 0 16px 4px #ebcc7699;
+}
+.rf-capsule[data-state='opened'] small {
+  inset-inline: 10%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rf-arriving .rf-skin { animation: rf-arrive .55s ease-out both; }
+  @keyframes rf-arrive {
+    from { translate: 0 -28px; opacity: 0; }
+    70% { translate: 0 3px; }
+    to { translate: 0 0; opacity: 1; }
+  }
+}
+.rf-delete {
+  color: #88444b;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.rf-attachment {
+  margin: 14px 0 0;
+}
+.rf-attachment :is(audio, img, video) {
+  display: block;
+  max-width: 100%;
+}
+.rf-attachment audio { width: 100%; }
+.rf-attachment :is(img, video) {
+  max-height: 36dvh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.rf-attachment figcaption {
+  margin-top: 4px;
+  color: #545f51;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
 .rf-dialog {
   box-sizing: border-box;
   max-width: 440px;
-  width: min(94vw, 440px);
-  max-height: 88dvh;
+  width: min(calc(var(--phone-width) - 24px), 440px);
+  max-height: calc(var(--phone-height) * .88);
   color: #353c34;
   border: 0;
   padding: 22px;
@@ -633,13 +707,45 @@
   }
 }
 
-.echo-tabs { width: fit-content; margin: 0 auto 16px; }
-.echo-due-count, .rf-day-count {
+.echo-tabs {
+  inline-size: min(100%, 17rem);
+  margin: 8px auto 16px;
+  padding: 3px;
+}
+.echo-tabs > button {
+  position: relative;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  padding: .25rem .75rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+/* Extend the touch target above and below the slim visible track. */
+.echo-tabs > button::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.echo-pending-count, .rf-day-count {
   border-radius: 1em;
   padding: 1px 5px;
   font: 600 .7rem/1.35 system-ui, sans-serif;
 }
-.echo-due-count { background: #a23f45; color: white; margin-inline-start: 5px; }
+.echo-pending-count {
+  position: absolute;
+  inset-block-start: -.4rem;
+  inset-inline-end: 0;
+  min-inline-size: 1.15rem;
+  padding: 0 .3rem;
+  line-height: 1.15rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: #a23f45;
+  color: white;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
 .echo-status, .echo-strip header {
   display: flex; align-items: baseline; gap: 10px; justify-content: space-between;
 }

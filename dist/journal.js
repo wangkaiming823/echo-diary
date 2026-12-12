@@ -1,4 +1,4 @@
-import {openRecord, moods} from './storage.js'
+import {inJournal, moods} from './storage.js'
 import {mountBuddy} from './buddy.js'
 import {localThemes} from './enrichment.js'
 export {extractedFields} from './enrichment.js'
@@ -27,7 +27,7 @@ export function showToday(root,rows,compose) {
   const now = new Date();
   const serial = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000;
   const [line,good,avoid,action] = suggestions[serial % suggestions.length];
-  const entries = rows.filter(r=>openRecord(r)&&day(r.time)===day(now));
+  const entries = rows.filter(r=>inJournal(r)&&day(r.time)===day(now));
   root.innerHTML = '<div class="today-page"><article class="almanac"><div class="dateline"><span id="monthStamp"></span><span>今日宜忌</span></div><div class="dateart"><strong id="dayStamp"></strong><i class="sun" aria-hidden="true"></i></div><h2 id="reminder"></h2><div class="omens"><span><b>宜</b>'+good+'</span><span><b>忌</b>'+avoid+'</span></div></article><section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p><button class="primary" id="recordToday"></button></section><section class="suggestion"><h3>今日冒险</h3><p id="action"></p></section></div>';
   $('monthStamp').textContent = now.toLocaleDateString('zh-CN',{month:'long',weekday:'long'});
   $('dayStamp').textContent = String(now.getDate()).padStart(2,'0');
@@ -85,9 +85,6 @@ export function createHighlightHistory(account, storage, random = Math.random) {
     },
   };
 }
-function eligible(row) {
-  return openRecord(row) && (!row.openAt || row.seen);
-}
 function recordThemes(row) {
   if (Array.isArray(row.themes)) return [...new Set(row.themes.filter(t => typeof t === 'string' && t.trim()))];
   return localThemes(row.content || '');
@@ -102,7 +99,7 @@ const byHighlight = (a, b) => highlightScore(b) - highlightScore(a) || String(a.
 export function recommendations(latest, rows, history, now = Date.now(), carousel = false) {
   const today = day(now);
   const cutoff = latest && day(latest.time) < today ? day(latest.time) : today;
-  const previous = rows.filter(r => eligible(r) && day(r.time) < cutoff).sort((a,b) => b.time-a.time);
+  const previous = rows.filter(r => inJournal(r) && day(r.time) < cutoff).sort((a,b) => b.time-a.time);
   if (latest && [1,2].includes(latest.mood)) {
     const candidates = previous.map(record => ({record, themes: recordThemes(record)}));
     const matches = recordThemes(latest).map(theme => ({
@@ -165,7 +162,7 @@ export function mountEchoStrip(parent, row, rows, detail, history) {
 }
 
 export function highlights(area,rows,compose,detail,history,titleFor) {
-  const latest=rows.filter(r=>eligible(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
+  const latest=rows.filter(r=>inJournal(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
   const prompt = text('div', '');
   prompt.className = 'echo-status';
   if (latest) {

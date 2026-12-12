@@ -2,6 +2,10 @@
   color-scheme: light;
   --accent: #667e6a;
   --surface: #f7f6f0;
+  --phone-height: 100dvh;
+  --phone-width: 100vw;
+  --phone-inset: 0px;
+  --phone-radius: 0px;
   color: #343b34;
   font:
     16px/1.55 'PingFang SC',
@@ -13,14 +17,38 @@
 }
 body {
   margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
   background: #eceee8;
 }
-main {
-  max-width: 540px;
-  margin: auto;
-  min-height: 100dvh;
+.phone-frame {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: var(--phone-width);
+  height: var(--phone-height);
+  overflow: hidden;
+  border-radius: var(--phone-radius);
   background: var(--surface);
-  padding: 24px clamp(16px, 5vw, 30px) 118px;
+}
+@media (min-width: 600px) {
+  :root {
+    --phone-height: min(844px, calc(100dvh - 32px));
+    --phone-width: clamp(320px, calc(var(--phone-height) * 390 / 844), 390px);
+    --phone-inset: calc((100dvh - var(--phone-height)) / 2);
+    --phone-radius: 26px;
+  }
+  .phone-frame {
+    box-shadow: 0 0 0 1px #52615324, 0 12px 40px #34463314;
+  }
+}
+main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(24px, env(safe-area-inset-top)) 5% 24px;
 }
 h1,
 h2,
@@ -104,11 +132,8 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  position: fixed;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(540px, 100%);
+  position: relative;
+  width: 100%;
   border-radius: 24px 24px 0 0;
   padding: 10px 4px max(12px, env(safe-area-inset-bottom));
   background: #fffefb;
@@ -154,8 +179,8 @@ textarea {
   min-width: 17px;
 }
 dialog {
-  width: min(460px, 94vw);
-  max-height: 85dvh;
+  width: min(460px, calc(var(--phone-width) - 24px));
+  max-height: calc(var(--phone-height) * .85);
   overflow: auto;
   color: inherit;
   background: #fbfaf5;
@@ -164,6 +189,11 @@ dialog {
   padding: 20px;
 }
 dialog::backdrop {
+  inset: var(--phone-inset) 0;
+  width: var(--phone-width);
+  height: var(--phone-height);
+  margin: auto;
+  border-radius: var(--phone-radius);
   background: #272d2866;
 }
 #mb > img,
@@ -218,7 +248,7 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 #toast {
-  position: fixed;
+  position: absolute;
   z-index: 9;
   bottom: 100px;
   left: 50%;
@@ -252,15 +282,51 @@ dialog::backdrop {
 .deck{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}.memory{flex:0 0 84%;scroll-snap-align:start;text-align:left;background:#fffdf7;border:1px solid var(--line);padding:18px;min-height:142px;display:grid;align-content:space-between;gap:8px}.memory:only-child{flex-basis:100%}.memory strong,.feed strong{display:block;font-family:var(--serif);font-size:1.12rem}
 .almanac{--ink:#233c31;--line:#d2cab4;--serif:"Songti SC",serif}
 .deck{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}.memory{flex:0 0 83%;scroll-snap-align:start;background:#fffcf4}.memory strong,.memory small{display:block}.entry{margin:14px 0;padding:14px;border:1px solid #d1d7c7;border-radius:15px;background:#fffdf6}.entry p{white-space:pre-wrap;overflow-wrap:anywhere}.entry small{color:#576456}.entry div p{cursor:text}.entry textarea{width:100%}
-dialog.voice-sheet{width:min(500px,100vw);max-height:90dvh;margin:auto auto 0;border-radius:22px 22px 0 0;overscroll-behavior:contain}
+dialog.voice-sheet {
+  position: fixed;
+  inset: auto 0 var(--phone-inset);
+  margin: 0 auto;
+  width: var(--phone-width);
+  height: calc(var(--phone-height) * .7);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px 22px var(--phone-radius) var(--phone-radius);
+}
+.voice-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.voice-sheet > header {
+  flex: none;
+  min-height: 56px;
+  padding: 6px 20px;
+  border-bottom: 1px solid #dfe3d7;
+}
+.voice-sheet #close {
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-end: -8px;
+  padding: 0;
+  background: transparent;
+  font-size: 1.4rem;
+}
+.voice-sheet #mb {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px max(16px, env(safe-area-inset-bottom));
+}
 .compose-mic{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .mood-choices{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px 0}.mood-choices button{padding:5px 0;font-size:.8rem}.mood-option b,.mood-option span{display:block}.mood-option b{font-size:1.4rem}.mood-option[aria-pressed=true]{outline:2px solid var(--accent);background:#e5edde}
 .compose-extras{margin:12px 0}.compose-extras summary{cursor:pointer}.compose-extras button{margin-top:8px}
 
 /* Reading a saved diary page */
 dialog.receipt-dialog {
-  width: min(29rem, calc(100% - 1.5rem));
-  max-height: 88dvh;
+  width: min(29rem, calc(var(--phone-width) - 1.5rem));
+  max-height: calc(var(--phone-height) * .88);
   padding: 0;
   background: #fffdf7;
   border: 1px solid #e3dfd2;
@@ -454,13 +520,7 @@ dialog.receipt-dialog {
   resize: vertical;
 }
 .note-editor-actions { justify-content: flex-end; gap: .3rem; margin-block-start: .5rem; }
-.diary-note > :is(img, video, audio) {
-  display: block;
-  max-width: 100%;
-  margin-block: 1rem 0;
-}
-.diary-note > :is(img, video) { max-height: 50vh; border-radius: .6rem; object-fit: contain; }
-.diary-note > audio { width: 100%; }
+.diary-note .rf-attachment { margin-block: 1rem 0; }
 .diary-note .echo-strip { margin-block-start: 1rem; border-top: 1px solid var(--note-rule); }
 @media (hover: hover) {
   .receipt-dialog #close:hover, .note-settings:hover, .note-editor-actions button:last-child:hover { background: #edf1e7; }

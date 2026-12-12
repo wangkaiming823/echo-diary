@@ -102,6 +102,22 @@ function localDateTime(value) {
     .slice(0, 16)
 }
 
+export function capsuleOpenTime(duration, customDate, now = Date.now()) {
+  if (duration === 'test') return now + 15000
+  if (duration === 'custom') return new Date(customDate).getTime()
+  const date = new Date(now)
+  if (duration === '6m' || duration === '1y') {
+    const day = date.getDate()
+    date.setDate(1)
+    date.setMonth(date.getMonth() + (duration === '6m' ? 6 : 12))
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+    date.setDate(Math.min(day, lastDay))
+  } else if (['1', '7', '30'].includes(duration)) {
+    date.setDate(date.getDate() + Number(duration))
+  } else return NaN
+  return date.getTime()
+}
+
 function monitorInputVolume(stream, meter, onLevel) {
   let context, source, interval
   const dispose = () => {
@@ -160,6 +176,7 @@ export function mountComposer(root, options) {
   let manualMood = Number.isInteger(record?.mood) ? record.mood : null
   let summary = record?.summary || ''
   let sealed = Boolean(options.startSealed)
+  let renderedMode
   let busy = false
   let dirty = false
   let alive = true
@@ -172,7 +189,7 @@ export function mountComposer(root, options) {
   let startedAt
   let recordingStatus = ''
   let stopMeter
-  let duration = '7'
+  let duration = '30'
   let customDate = ''
   let noteID = record?.id || crypto.randomUUID()
   const mediaURLs = new Set()
@@ -242,8 +259,6 @@ export function mountComposer(root, options) {
   meter.hidden = true
   voice.append(mic, voiceLabel, meter)
   const words = node('textarea', 'compose-words')
-  words.placeholder='此刻，发生了什么？'
-  words.setAttribute('aria-label', '日记正文')
   const uploadLabel = node('label', 'attachment-label', '＋ 图片、视频或音频')
   const upload = node('input', 'attachment-input')
   upload.type = 'file'
@@ -265,37 +280,35 @@ export function mountComposer(root, options) {
     ['1', '明天'],
     ['7', '7 天后'],
     ['30', '30 天后'],
+    ['6m', '半年后'],
+    ['1y', '一年后'],
     ['custom', '指定时间'],
     ['test', '15 秒后（体验）'],
   ])
     delay.add(new Option(label, id))
   const delayLabel = node('label', 'capsule-delay', '打开时间')
+  delay.setAttribute('aria-label', '打开时间')
   const customInput = node('input', 'custom-due')
   customInput.type = 'datetime-local'
   customInput.setAttribute('aria-label', '指定打开时间')
-  delayLabel.append(delay, customInput)
+  delayLabel.append(delay)
   const saveButton = makeButton(
     'compose-save',
     record ? '保存修改' : '立即记录',
-    () => save(false),
+    () => save(sealed),
   )
-  const sealButton = makeButton('compose-seal', '封存胶囊', () => {
-    if (sealed) return save(true)
-    sealed = true
+  const switchMode = makeButton('compose-link', '封存成胶囊', () => {
+    sealed = !sealed
     touch()
     update()
-    extras.open=true;delay.focus()
+    if (sealed) delay.focus()
   })
-  const cancelSeal = makeButton('compose-link', '取消封存', () => {
-    sealed = false
-    touch()
-    update()
-  })
+  switchMode.hidden = Boolean(record)
   const actions = node('div', 'compose-actions')
   const extras=node('details','compose-extras')
-  extras.append(node('summary','','附件与时间胶囊'),uploadLabel,sealButton,delayLabel,cancelSeal)
+  extras.append(node('summary','','添加附件'), uploadLabel)
   actions.append(saveButton)
-  review.append(moodLabel,actions)
+  review.append(moodLabel, delayLabel, customInput, actions)
   const status = node('p', 'compose-status')
   status.setAttribute('role', 'status')
   const extra = node('div', 'compose-edit-actions')
@@ -321,7 +334,7 @@ export function mountComposer(root, options) {
     )
   const fallback=makeButton('compose-link','用文字记录',()=>{words.hidden=false;words.focus()})
   words.hidden=!record?.content
-  shell.append(buddyHost,voice,fallback,words,mediaList,review,extras,extra,status)
+  shell.append(buddyHost, voice, fallback, words, mediaList, extras, switchMode, review, extra, status)
   root.replaceChildren(shell)
 
   function snapshot() {
@@ -367,20 +380,24 @@ export function mountComposer(root, options) {
     mic.setAttribute('aria-label', '按住说话，松手结束，上滑取消')
     mic.setAttribute('aria-pressed', String(capturing))
     upload.disabled = busy || capturing
-    review.hidden = !hasContent || capturing
-    saveButton.hidden = sealed
-    sealButton.hidden = Boolean(record)
-    cancelSeal.hidden = !sealed
-    sealButton.textContent = sealed ? '确认封存' : '封存胶囊'
+    review.hidden = capturing || (!sealed && !hasContent)
+    const mode = sealed ? 'capsule' : 'diary'
+    if (renderedMode !== mode) {
+      renderedMode = mode
+      options.onModeChange?.(mode)
+      words.placeholder = sealed ? '想对未来的自己说些什么？' : '此刻，发生了什么？'
+      words.setAttribute('aria-label', sealed ? '写给未来的自己的信' : '日记正文')
+      switchMode.textContent = sealed ? '改为普通日记' : '封存成胶囊'
+      saveButton.textContent = record ? '保存修改' : sealed ? '确认封存' : '立即记录'
+    }
+    saveButton.disabled = busy || capturing || !hasContent
     delayLabel.hidden = !sealed
-    customInput.hidden = duration !== 'custom'
+    customInput.hidden = !sealed || duration !== 'custom'
+    if (!customInput.hidden) customInput.min = localDateTime(Date.now() + 60000)
     delay.value = duration
     customInput.value = customDate
-    if(sealed) extras.open=true
     for (const e of [
-      saveButton,
-      sealButton,
-      cancelSeal,
+      switchMode,
       delay,
       customInput,
       ...moodButtons,
@@ -641,13 +658,10 @@ export function mountComposer(root, options) {
     if (manualMood===null) {status.textContent='选一个最贴近此刻的心情。';moodButtons[0].focus();return}
     let openAt = record?.openAt || 0
     if (asCapsule) {
-      openAt =
-        duration === 'custom'
-          ? new Date(customDate).getTime()
-          : Date.now() +
-            (duration === 'test' ? 15000 : Number(duration) * 86400000)
+      openAt = capsuleOpenTime(duration, customDate)
       if (!Number.isFinite(openAt) || openAt <= Date.now()) {
         status.textContent = '请选择未来的打开时间'
+        if (duration === 'custom') customInput.focus()
         return
       }
     }

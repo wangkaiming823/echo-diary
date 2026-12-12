@@ -6,6 +6,17 @@ export const openRecord = (row) =>
     ? !row.openAt || Date.now() >= row.openAt
     : !row.locked
 
+export const inJournal = (row) => openRecord(row) && (!row.openAt || Boolean(row.seen))
+
+export function pendingCapsuleCount(rows, isOpen = openRecord) {
+  return rows.filter(row => row.openAt && !isOpen(row)).length
+}
+
+export function dueCapsules(rows, isOpen = openRecord) {
+  return rows.filter(row => row.openAt && !row.seen && isOpen(row))
+    .sort((a, b) => a.openAt - b.openAt || a.time - b.time)
+}
+
 export async function api(path, method = 'GET', body, signal) {
   const response = await fetch('/api/' + path, {
     method,
