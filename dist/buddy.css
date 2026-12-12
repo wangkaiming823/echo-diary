@@ -287,16 +287,124 @@
 }
 .today-buddy {
   display: block;
-  margin: 4px auto 10px;
+  margin: 0 auto 6px;
   width: max-content;
-  border-radius: 18px;
+  border-radius: 28px;
   cursor: pointer;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 .today-buddy .buddy {
-  --bd-size: 112px;
+  --bd-size: min(236px, 62vw);
+  transition: transform 0.15s ease;
+}
+/* 气泡时不时冒出来，提示可以点；第一次在打开约 1 秒后出现 */
+.today-buddy .bd-bubble {
+  font-size: 0.95rem;
+  margin-bottom: -14px;
+  animation: bd-peek 10s -5s ease-in-out infinite;
+}
+@keyframes bd-peek {
+  0%,
+  52%,
+  96%,
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  60%,
+  90% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+@media (hover: hover) {
+  .today-buddy:hover .buddy {
+    transform: translateY(-4px);
+  }
+  .today-buddy:hover .bd-bubble {
+    animation-play-state: paused;
+    opacity: 1;
+    transform: none;
+  }
+}
+.today-buddy:active .buddy {
+  transform: scale(0.95);
 }
 .today-buddy:focus-visible {
   outline: 3px solid var(--accent, #738d78);
   outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-buddy .buddy {
+    transition: none;
+  }
+  .today-buddy:hover .buddy,
+  .today-buddy:active .buddy {
+    transform: none;
+  }
+  /* 不做出现/消失的动画，气泡一直在 */
+  .today-buddy .bd-bubble {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 今天页：卡片收小，把视觉中心让给云朵 */
+.today-page .almanac {
+  padding: 12px 16px;
+  border-radius: 6px 16px 6px 6px;
+}
+.today-page .dateline {
+  padding-bottom: 6px;
+  font-size: 0.78rem;
+}
+.today-page .dateart {
+  padding: 8px 0 4px;
+}
+.today-page .dateart strong {
+  font-size: 46px;
+}
+.today-page .sun {
+  transform: scale(0.65);
+  transform-origin: right center;
+}
+.today-page .almanac h2 {
+  font-size: 1.15rem;
+}
+.today-page .omens {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+.today-page .prompt {
+  margin: 12px 0;
+  padding: 12px 14px;
+}
+.today-page .prompt h2 {
+  font-size: 1.05rem;
+}
+.today-page .prompt p {
+  font-size: 0.88rem;
+}
+.today-page .prompt .primary {
+  margin-top: 10px;
+}
+.today-page .suggestion {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #d1d7c7);
+  border-radius: 14px;
+  background: #fffdf7;
+  font-size: 0.9rem;
+}
+.today-page .suggestion h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.today-page .suggestion p {
+  margin: 4px 0 0;
 }

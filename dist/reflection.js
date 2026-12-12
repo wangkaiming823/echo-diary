@@ -805,10 +805,7 @@ export function mountCalendar(root, options = {}) {
     const rangeRows = groups.flatMap((g) => g.items),
       high = Math.max(1, ...groups.map((g) => g.items.length))
     const chart = el('section', undefined, 'rf-chart')
-    chart.append(
-      el('h3', '记录的节奏'),
-      el('p', '柱高是记录数，颜色是这段时间最常出现的心情。', 'rf-muted'),
-    )
+    chart.append(el('h3', '心情趋势'))
     const bars = el('div', undefined, 'rf-bars')
     for (const group of groups) {
       const count = group.items.length,
@@ -834,7 +831,7 @@ export function mountCalendar(root, options = {}) {
       weekDays = week.filter((d) => grouped.has(dateKey(d))).length
     const report = el('section', undefined, 'rf-weekreport')
     report.append(
-      el('h3', '这一周的回声'),
+      el('h3', '本周回声'),
       el('small', `${shortDay(week[0])} — ${shortDay(week[6])}`),
     )
     if (weekRows.length) {
