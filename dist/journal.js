@@ -126,7 +126,7 @@ export function recommendations(latest, rows, history, now = Date.now()) {
     })).sort((a,b) => b.rows.length - a.rows.length);
     const match = matches[0];
     if (match?.rows.length) return {
-      cards: match.rows.slice(0,5).reverse(), title: '一路走来的「'+match.theme+'」', related: true,
+      theme: match.theme, cards: match.rows.slice(0,5).reverse(), title: '一路走来的「'+match.theme+'」', related: true,
     };
   }
   const positive = previous.filter(r => [0,1,2].includes(r.mood));
@@ -140,7 +140,7 @@ export function recommendations(latest, rows, history, now = Date.now()) {
     related: comfort && positive.length > 0,
   };
 }
-export function appendMemoryCards(target, result, detail, history) {
+function appendMemoryCards(target, result, detail, history, quote = false) {
   const observer = new IntersectionObserver(entries => {
     const visible = entries.filter(e => e.isIntersecting && e.intersectionRatio >= 0.5 && e.target.isConnected);
     if (visible.length) history.shown(visible.map(e => e.target.dataset.id));
@@ -152,19 +152,45 @@ export function appendMemoryCards(target, result, detail, history) {
       const years = new Date().getFullYear() - new Date(record.time).getFullYear();
       b.append(text('small',years === 1 ? '一年前的今天' : years+'年前的今天'));
     }
-    b.append(text('small',new Date(record.time).toLocaleDateString('zh-CN')),text('strong',record.summary || summarize(record)),text('small',faces[record.mood]+' '+moods[record.mood]));
+    const caption = quote ? summarize(record) : record.summary || summarize(record);
+    b.append(text('small',new Date(record.time).toLocaleDateString('zh-CN')),text('strong',caption),text('small',faces[record.mood]+' '+moods[record.mood]));
     b.onclick=()=>detail(record); target.append(b); observer.observe(b);
   }
   return () => observer.disconnect();
 }
 
+export function mountEchoStrip(parent, row, rows, detail, history) {
+  const result = recommendations(row, rows, history);
+  if (!result.related || !result.cards.length) return;
+  const section = text('section', '');
+  section.className = 'echo-strip';
+  const header = text('header', '');
+  const label = result.theme ? '和「'+result.theme+'」有关的 '+result.cards.length+' 次记录' : result.title;
+  header.append(text('h4', label));
+  const deck = text('div', '');
+  deck.className = 'deck';
+  section.append(header, deck);
+  parent.append(section);
+  const dispose = appendMemoryCards(deck, result, detail, history, true);
+  if (!result.theme) {
+    const close = text('button', '收起');
+    close.onclick = () => { dispose(); section.remove(); };
+    header.append(close);
+  }
+  return dispose;
+}
+
 export function highlights(area,rows,compose,detail,history) {
   const latest=rows.filter(r=>eligible(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
-  const prompt=text('section','');prompt.className='prompt';
-  prompt.append(text('h2',latest ? faces[latest.mood]+' 今天的心情 · '+moods[latest.mood] : '先说说今天的心情'));
-  const note=latest ? summarize(latest) : '也可以先翻翻以前开心的日子。';
-  const button=text('button',latest?'再记一条':'记录今日心情');button.onclick=compose;
-  prompt.append(text('p',note),button);
+  const prompt = text('div', '');
+  prompt.className = 'echo-status';
+  if (latest) {
+    prompt.append(text('strong', faces[latest.mood]+' 今天的心情 · '+moods[latest.mood]), text('span', latest.summary || summarize(latest)));
+  } else {
+    const button = text('button', '记录');
+    button.onclick = compose;
+    prompt.append(text('span', '先说说今天的心情'), button);
+  }
   const result=recommendations(latest,rows,history),deck=text('div','');deck.className='deck';
   const dispose=appendMemoryCards(deck,result,detail,history);
   if(!result.cards.length) deck.append(text('p','好的时刻记下来，往后就能在这里重温。'));

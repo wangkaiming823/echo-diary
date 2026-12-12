@@ -543,45 +543,21 @@ export async function openEchoCapsule(row, options, newDialog = modal) {
   }
 }
 
-export function mountEcho(root, options = {}) {
-  let rows = options.rows || [],
-    mode = options.initialMode || 'feed',
-    page = 0,
-    field,
-    dialog
+export function dueCapsules(rows, isOpen = defaultOpen) {
+  return sortNew(rows.filter(row => row.openAt && !row.seen && isOpen(row)))
+}
+
+export function mountCapsules(area, options, openCapsule) {
   const isOpen = options.isOpen || defaultOpen
-  const tabs = el('div'),
-    notice = el('div'),
-    area = el('div')
-  root.replaceChildren(tabs, notice, area)
-  let disposeHighlights
-  let pool, pages, hint
-  function newDialog(title) {
-    dialog?.close()
-    dialog = modal(title)
-    return dialog
-  }
-  const openCapsule = (row) => openEchoCapsule(row, options, newDialog)
-  let firstDue
-  const dueButton = action('', () => openCapsule(firstDue), 'rf-notice')
-  notice.append(dueButton)
-  function detail(row) {
-    if (row.openAt) openCapsule(row)
-    else if (options.onDetail) options.onDetail(row)
-    else newDialog(tabTitle(row)).append(el('p', row.content || summary(row)))
-  }
+  let page = 0
+  let rows = options.rows
+  const pool = el('div', undefined, 'rf-pool')
+  const pages = el('div', undefined, 'rf-pager')
+  const hint = el('p', undefined, 'rf-field-hint')
+  area.append(pool, hint, pages)
+  const field = capsuleField(pool, row =>
+    row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row))
   function refresh() {
-    const available = sortNew(rows.filter(isOpen))
-    const due = available.filter((r) => r.openAt && !r.seen)
-    firstDue = due[0]
-    notice.hidden = !due.length
-    const dueLabel = `✉　${due.length} 颗胶囊到时间了`
-    if (dueButton.textContent !== dueLabel) dueButton.textContent = dueLabel
-    if (mode === 'feed') {
-      disposeHighlights?.()
-      disposeHighlights = highlights(area, rows, options.onCompose, detail, options.highlightHistory)
-      return
-    }
     const capsules = sortNew(rows.filter((r) => r.openAt))
     page = Math.max(0, Math.min(page, Math.ceil(capsules.length / 32) - 1))
     const preview = !capsules.length && Boolean(options.onComposeCapsule)
@@ -617,44 +593,76 @@ export function mountEcho(root, options = {}) {
       )
     }
   }
-  function layout() {
-    disposeHighlights?.()
-    field?.destroy()
-    field = null
-    area.replaceChildren()
-    const toggle = action(
-      mode === 'capsules' ? '返回高光回声' : '查看时间胶囊',
-      () => {
-        mode = mode === 'capsules' ? 'feed' : 'capsules'
-        options.onModeChange?.(mode)
-        layout()
-      },
-      'compose-link',
-    )
-    tabs.replaceChildren(toggle)
-    if (mode === 'capsules') {
-      pool = el('div', undefined, 'rf-pool')
-      pages = el('div', undefined, 'rf-pager')
-      hint = el('p', undefined, 'rf-field-hint')
-      area.append(pool, hint, pages)
-      field = capsuleField(pool, (row) =>
-        row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row),
-      )
-      area.after(notice)
-    } else area.before(notice)
-    refresh()
+  refresh()
+  return {
+    update(next) { rows = next; refresh() },
+    destroy() { field.destroy() },
   }
-  layout()
+}
+
+export function mountEcho(root, options = {}) {
+  let rows = options.rows || []
+  let mode
+  let manual = false
+  let panel, dialog
+  const tabs = el('div', undefined, 'rf-tabs echo-tabs')
+  tabs.setAttribute('role', 'group')
+  tabs.setAttribute('aria-label', '回声视图')
+  const area = el('section')
+  const feed = action('高光', () => select('feed'))
+  const capsules = action('胶囊', () => select('capsules'))
+  const badge = el('em', '', 'echo-due-count')
+  capsules.append(badge)
+  tabs.append(feed, capsules)
+  root.replaceChildren(tabs, area)
+
+  function openCapsule(row) {
+    return openEchoCapsule(row, options, title => {
+      dialog?.close()
+      dialog = modal(title)
+      return dialog
+    })
+  }
+  function detail(row) {
+    if (row.openAt) openCapsule(row)
+    else options.onDetail?.(row)
+  }
+  function select(next) {
+    manual = true
+    render(next)
+  }
+  function render(next) {
+    const count = dueCapsules(rows, options.isOpen).length
+    badge.textContent = String(count)
+    badge.hidden = !count
+    capsules.setAttribute('aria-label', count ? '胶囊，'+count+' 颗到期未拆' : '胶囊')
+    if (mode !== next) {
+      panel?.destroy()
+      area.replaceChildren()
+      mode = next
+      feed.setAttribute('aria-pressed', String(mode === 'feed'))
+      capsules.setAttribute('aria-pressed', String(mode === 'capsules'))
+      if (mode === 'capsules') {
+        panel = mountCapsules(area, {...options, rows}, openCapsule)
+        return
+      }
+    }
+    if (mode === 'capsules') panel.update(rows)
+    else {
+      panel?.destroy()
+      const destroy = highlights(area, rows, options.onCompose, detail, options.highlightHistory)
+      panel = {destroy}
+    }
+  }
+  const defaultMode = () => dueCapsules(rows, options.isOpen).length ? 'capsules' : 'feed'
+  render(defaultMode())
   return {
     update(next) {
+      const firstLoad = !rows.length
       rows = next
-      refresh()
+      render(firstLoad && !manual ? defaultMode() : mode)
     },
-    destroy() {
-      disposeHighlights?.()
-      field?.destroy()
-      dialog?.close()
-    },
+    destroy() { panel?.destroy(); dialog?.close() },
   }
 }
 
@@ -690,6 +698,11 @@ function gridFor(days, grouped, open, compact = false, week = false) {
     const face = el('i', primary?.face || '·')
     face.style.setProperty('--mood', primary?.color || '#eeeae3')
     b.append(face)
+    if (!compact && !week && rows.length > 1) {
+      const count = el('b', String(rows.length), 'rf-day-count')
+      count.setAttribute('aria-hidden', 'true')
+      b.append(count)
+    }
     if (sameDay(date, new Date())) b.setAttribute('aria-current', 'date')
     b.setAttribute(
       'aria-label',
@@ -736,7 +749,7 @@ export function mountCalendar(root, options = {}) {
   }
   function render() {
     const grouped = new Map()
-    for (const r of sortNew(rows.filter(isOpen))) {
+    for (const r of sortNew(rows.filter(row => isOpen(row) && (!row.openAt || row.seen)))) {
       const key = dateKey(new Date(r.time))
       if (!grouped.has(key)) grouped.set(key, [])
       grouped.get(key).push(r)

@@ -1,4 +1,4 @@
-import {createHighlightHistory,showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
+import {createHighlightHistory,showToday,extractedFields,faces,mountEchoStrip} from './journal.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
 import { mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
@@ -31,7 +31,6 @@ let session,
       : 'today'
 let panel,
   editing,
-  mode = page === 'echo' ? 'capsules' : 'feed',
   wake,
   fetchVersion = 0,
   toastTimer,
@@ -106,13 +105,6 @@ function detail(row, receipt=false) {
   if (!openRecord(row)) return
   const area=modal(receipt?'刚记下的日记':'日记卡')
   renderCard(area,row,updated=>detail(updated,receipt))
-  if(receipt) {
-    const result=recommendations(row,rows,highlightHistory)
-    if(result.related && result.cards.length) {
-      const deck=elem('div');deck.className='deck'
-      disposers.push(appendMemoryCards(deck,result,detail,highlightHistory));area.append(elem('h3',result.title),deck)
-    }
-  }
 }
 function renderCard(parent,row,onEdit) {
   const active=store,area=elem('article');area.className='entry'
@@ -133,9 +125,10 @@ function renderCard(parent,row,onEdit) {
     const save=button('保存修改',async()=>{
       const content=input.value.trim()
       if(!content&&!row.media?.length) return tell('请留下一句话再保存。')
+      if (content === row.content) { cancel.click(); return }
       save.disabled=cancel.disabled=true
       try {
-        const updated=await active.patch(row,{content,summary:summarizeText(content)})
+        const updated=await active.patch(row,{content,summary:summarizeText(content),themes:undefined})
         if(active!==store) return
         rows=rows.map(item=>item.id===updated.id?updated:item);syncUI()
         if(form.isConnected && el('modal').open) onEdit(updated)
@@ -168,6 +161,8 @@ function renderCard(parent,row,onEdit) {
       navigate('edit')
     }),
   )
+  const disposeStrip = mountEchoStrip(area, row, rows, detail, highlightHistory)
+  if (disposeStrip) disposers.push(disposeStrip)
 }
 function capsuleActions(active) {
   async function patch(row, changes) {
@@ -468,7 +463,6 @@ function navigate(target, startSealed = false) {
     rows,
     ...capsuleActions(active),
     onComposeCapsule: () => navigate('add', true),
-    onModeChange: (next) => { mode = next },
     onCompose: ()=>navigate('add'),
     onDay: (title,records)=>{
       function showDay() {
@@ -483,7 +477,6 @@ function navigate(target, startSealed = false) {
       }
       showDay()
     },
-    initialMode: mode,
     shareUrl: 'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/',
   }
   if (target==='today') {
@@ -559,7 +552,6 @@ function editor(root,target,active,startSealed = false) {
         rows = [saved, ...rows.filter((r) => r.id !== saved.id)].sort(
           (a, b) => b.time - a.time,
         )
-        mode = saved.openAt ? 'capsules' : 'feed'
         if (target==='edit') navigate('calendar')
         syncUI()
         if(openRecord(saved)) detail(saved,true)

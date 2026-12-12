@@ -629,3 +629,24 @@
     animation: none;
   }
 }
+
+.echo-tabs { width: fit-content; margin: 0 auto 16px; }
+.echo-due-count, .rf-day-count {
+  border-radius: 1em;
+  padding: 1px 5px;
+  font: 600 .7rem/1.35 system-ui, sans-serif;
+}
+.echo-due-count { background: #a23f45; color: white; margin-inline-start: 5px; }
+.echo-status, .echo-strip header {
+  display: flex; align-items: baseline; gap: 10px; justify-content: space-between;
+}
+.echo-status { padding-block: 8px; font-size: .9rem; }
+.echo-status strong { flex-shrink: 0; }
+.echo-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.echo-status button, .echo-strip header button {
+  padding: 4px 6px; color: var(--accent); background: transparent; border: 0;
+}
+.echo-strip { margin-top: 14px; border-top: 1px solid var(--line); }
+.echo-strip h4 { margin: 12px 0; }
+.rf-grid button { position: relative; }
+.rf-day-count { position: absolute; top: 0; right: 0; background: #e3e9dc; color: #344333; }
