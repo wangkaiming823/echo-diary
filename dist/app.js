@@ -4,7 +4,7 @@ import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
-import { appendRecordMedia, mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
+import { appendRecordMedia, mountEcho, mountCalendar, openEchoCapsule, setCapsuleBadge } from './reflection.js'
 import { mountProfile } from './profile.js'
 import {
   api,
@@ -326,16 +326,15 @@ function openDiary(row) {
   return openEchoCapsule(row, capsuleActions(store))
 }
 function syncUI() {
+  armTimer()
   const due = dueCapsules(rows)
   const count = due.length
-  el('badge').textContent = count
-  el('badge').hidden = !count
-  panel?.update?.(rows)
+  setCapsuleBadge(el('badge'), count)
+  panel?.update?.(rows, due)
   if (!document.hidden && due.some(r => !announcedDue.has(r.id))) {
     for (const row of due) announcedDue.add(row.id)
     tell(count === 1 ? '有一颗胶囊到时间了' : `有 ${count} 颗胶囊到时间了`)
   }
-  armTimer()
 }
 function armTimer() {
   clearTimeout(wake)
