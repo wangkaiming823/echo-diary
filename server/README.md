@@ -55,3 +55,22 @@ VAPID_PRIVATE_KEY="$(cat server/data/vapid.pem)" \
 ## 可选的 AI 摘要与转写
 
 服务端设置 `OPENAI_API_KEY` 后，已登录用户可以调用 `/api/ai/summary` 与 `/api/ai/transcribe`。调用时对应日记文字或音频会发送给 OpenAI。可用 `SUMMARY_MODEL` 与 `TRANSCRIBE_MODEL` 更换模型，默认分别使用 `gpt-4o-mini` 和 `whisper-1`。密钥只在服务进程中读取。每个账号每十五分钟最多调用 12 次，单实例同时段总计最多 120 次。参考[音频转写 API](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create)和[文本生成 API](https://platform.openai.com/docs/api-reference/chat/create)。
+
+## 日记整理路由
+
+在 `server/enrich.js` 中，将 `enrichmentProvider` 设为异步函数 `(content, { instructions, signal, env }) => result`。Node 和 Sites Worker 都使用这个入口。用 `env` 读取服务端密钥，把 `instructions` 与日记正文作为单独的系统和用户消息，一次调用模型得到以下结构，并把 `signal` 传给模型请求。接口会检查引文、标题和主题，并在 5 秒时取消等待。默认适配器为 `null`，已有的摘要和转写密钥不会启用日记整理。
+
+登录并开启云端整理后，前端向同源 `POST /api/ai/enrich` 发送 `{"content":"今天夜跑。今天一点都不开心。"}`。成功响应示例如下。
+
+```json
+{
+  "fields": [
+    ["记下的事", ["今天夜跑。"]],
+    ["当时的感受", ["今天一点都不开心。"]]
+  ],
+  "themes": ["跑步"],
+  "summary": "今天夜跑"
+}
+```
+
+`GET /api/session` 返回的 `enrichEnabled` 表示是否已配置适配器。接口在适配器缺失时返回 503，模型失败或返回不合约定的结果时返回 502，超时返回 504。客户端保留本地整理结果。

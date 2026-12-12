@@ -21,14 +21,14 @@ export async function modelStatus(language) {
   }
 }
 
-export async function summarizeOnDevice(content, language) {
+export async function summarizeOnDevice(content, language, requestSignal) {
   const input = content.trim()
   if (input.length < 12 || !Object.hasOwn(names, language)) return ''
   if ((language === 'zh') !== /\p{Script=Han}/u.test(input)) return ''
   if ((await modelStatus(language)) !== 'available') return ''
   let session
   try {
-    const signal = AbortSignal.timeout(12000)
+    const signal = requestSignal || AbortSignal.timeout(12000)
     session = await globalThis.Summarizer.create({
       ...summaryOptions(language),
       signal,

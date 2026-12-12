@@ -15,7 +15,7 @@ import {
   check,
 } from './store.js'
 import { pushConfig, sendDue, validateEndpoint } from './push.js'
-import { assist } from './ai.js'
+import { assist, enrichDiary, enrichmentProvider, EnrichmentError } from './ai.js'
 
 const scrypt = promisify(derive)
 const sessionName = 'echo_session'
@@ -68,7 +68,9 @@ async function readJson(req, limit) {
   return body
 }
 
-export function createApp({ file, dist, env = process.env, clock = Date.now }) {
+export function createApp({
+  file, dist, env = process.env, clock = Date.now, provider = enrichmentProvider,
+}) {
   const db = openStore(file)
   const config = pushConfig(env)
   const failures = new Map()
@@ -142,6 +144,7 @@ export function createApp({ file, dist, env = process.env, clock = Date.now }) {
       now,
       pushKey: config?.publicKey || null,
       aiEnabled: !!env.OPENAI_API_KEY,
+      enrichEnabled: typeof provider === 'function',
     })
     if (path === '/api/session' && method === 'GET') return session()
     if (mutating(method)) {
@@ -311,6 +314,13 @@ export function createApp({ file, dist, env = process.env, clock = Date.now }) {
       }
       return { ok: true }
     }
+    if (method === 'POST' && path === '/api/ai/enrich') {
+      if (provider) {
+        allow('ai:' + owner, 12, now)
+        allow('ai:global', 120, now)
+      }
+      return enrichDiary(await readJson(req, 192 * 1024), provider, env)
+    }
     if (
       method === 'POST' &&
       (path === '/api/ai/summary' || path === '/api/ai/transcribe')
@@ -360,14 +370,12 @@ export function createApp({ file, dist, env = process.env, clock = Date.now }) {
         res.end()
         return
       }
-      res.statusCode = err instanceof RequestError ? err.status : 500
+      const known = err instanceof RequestError || err instanceof EnrichmentError
+      res.statusCode = known ? err.status : 500
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       res.end(
         JSON.stringify({
-          error:
-            err instanceof RequestError
-              ? err.message
-              : '服务器暂时无法处理请求',
+          error: known ? err.message : '服务器暂时无法处理请求',
         }),
       )
     }

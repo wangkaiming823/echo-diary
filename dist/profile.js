@@ -242,6 +242,24 @@ export function mountProfile(root, options) {
 
   const disposeLocalAI = localAISetting(settings, prefs, savePrefs)
 
+  if (cloud && session?.enrichEnabled) {
+    const consent = element('input')
+    consent.type = 'checkbox'
+    consent.checked = !!prefs.enrich
+    consent.onchange = async () => {
+      try {
+        await savePrefs({ enrich: consent.checked })
+      } catch {
+        consent.checked = !consent.checked
+        status.textContent = '设置未保存'
+      }
+    }
+    settings.append(
+      field('使用云端 AI 整理日记', consent),
+      element('p', '保存时会将这条日记的正文发送给服务端模型，用于分段、提取主题和生成标题。'),
+    )
+  }
+
   if (cloud && session?.aiEnabled) {
     const consent = element('input')
     consent.type = 'checkbox'

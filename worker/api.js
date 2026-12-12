@@ -1,4 +1,6 @@
 import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';
+import { mergeRecordPatch, normalizeMetadata, sameEnrichmentSource } from '../dist/enrichment.js'
+import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';
 // This module is deployed behind the Sites identity gateway. Only the gateway supplies identity headers.
 const MB = 1024 * 1024;
 const ACCOUNT_BYTES = 8 * MB;
@@ -12,12 +14,27 @@ class ApiError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 function requireValue(ok, message, status) { if (!ok) throw new ApiError(message,status); }
+// Limit model invocations per Worker isolate, including calls that fail upstream.
+let enrichmentWindow = 0;
+const enrichmentCalls = new Map();
+let enrichmentTotal = 0;
+function allowEnrichment(owner, now) {
+  if (now >= enrichmentWindow) {
+    enrichmentWindow = now + 15 * 60000;
+    enrichmentCalls.clear();
+    enrichmentTotal = 0;
+  }
+  const count = enrichmentCalls.get(owner) || 0;
+  requireValue(count < 12 && enrichmentTotal < 120,'请求过多，请稍后再试',429);
+  enrichmentCalls.set(owner,count+1);
+  enrichmentTotal++;
+}
 function jsonResponse(data, status = 200) {
   return Response.json(data, {status, headers:{'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'}});
 }
-async function inputJSON(request) {
+async function inputJSON(request, limit = ACCOUNT_BYTES + 65536) {
   requireValue(request.headers.get('content-type')?.split(';')[0].trim()==='application/json','仅接受 JSON 请求',415);
-  requireValue(Number(request.headers.get('content-length') || 0) <= ACCOUNT_BYTES + 65536,'请缩小备份或附件后再试',413);
+  requireValue(Number(request.headers.get('content-length') || 0) <= limit,'请缩小备份或附件后再试',413);
   const reader = request.body?.getReader();
   requireValue(reader,'请求不能为空');
   let total = 0;
@@ -28,7 +45,7 @@ async function inputJSON(request) {
       const {done, value} = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > ACCOUNT_BYTES + 65536) {await reader.cancel(); throw new ApiError('请求过大',413);}
+      if (total > limit) {await reader.cancel(); throw new ApiError('请求过大',413);}
       source += decoder.decode(value,{stream:true});
     }
     source += decoder.decode();
@@ -60,7 +77,9 @@ function checkedBody(value) {
   requireValue(content.trim() || media.length,'请写下内容或添加附件');
   const mood = value.mood ?? 0;
   requireValue(Number.isInteger(mood) && mood>=0 && mood<=5,'心情值无效');
-  return {content,summary,response,media,mood,size:content.length};
+  const metadata = normalizeMetadata(content, value.fields, value.themes);
+  requireValue(metadata, '日记整理字段格式无效');
+  return {content,summary,response,media,mood,size:content.length,fields:metadata.fields,themes:metadata.themes};
 }
 function createRecord(input, now, restoring) {
   requireValue(input && typeof input==='object' && !input.locked,'记录格式无效');
@@ -93,14 +112,14 @@ async function writeSnapshot(bucket,key,rows,etag) {
   const saved = await bucket.put(key,payload,{onlyIf,httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'}});
   requireValue(saved,'其他设备刚刚更新了日记，请刷新后重试',409);
 }
-async function route(request, env) {
+async function route(request, env, provider) {
   const {pathname,origin} = new URL(request.url);
   const method = request.method;
   const owner = request.headers.get('oai-authenticated-user-id');
   const email = request.headers.get('oai-authenticated-user-email');
   const user = owner && email ? {id:owner,name:email} : null;
   const now = Date.now();
-  if (pathname==='/api/session' && method==='GET') return {authType:'sites',user,now,pushKey:user && env.BUCKET?await publicPushKey(env.BUCKET):null,backgroundPush:!!env.BUCKET,aiEnabled:false};
+  if (pathname==='/api/session' && method==='GET') return {authType:'sites',user,now,pushKey:user && env.BUCKET?await publicPushKey(env.BUCKET):null,backgroundPush:!!env.BUCKET,aiEnabled:false,enrichEnabled:typeof provider==='function'};
   if (pathname==='/api/push/tick' && method==='POST') {
     requireValue(env.BUCKET,'存储未就绪',503);
     requireValue(!new URL(request.url).search, '此请求不接受参数');
@@ -125,6 +144,10 @@ async function route(request, env) {
   if (writes) {
     const source = request.headers.get('origin');
     requireValue((!source || source===origin) && request.headers.get('sec-fetch-site')!=='cross-site','请求来源不匹配',403);
+  }
+  if (pathname==='/api/ai/enrich' && method==='POST') {
+    if (provider) allowEnrichment(user.id,now);
+    return enrichDiary(await inputJSON(request,192*1024),provider,env);
   }
   requireValue(env.BUCKET,'站点存储尚未就绪',503);
   const key = await privateKey(user.id);
@@ -177,16 +200,21 @@ async function route(request, env) {
     if (method==='PATCH') {
       requireValue(!record.locked,'胶囊到期后才能编辑',423);
       const patch=await inputJSON(request); checkRevision(record,patch);
+      if (patch.ifSource !== undefined)
+        requireValue(sameEnrichmentSource(record, patch.ifSource),'日记内容已更新',409);
       const seen=patch.seen ?? record.seen;
       requireValue(typeof seen==='boolean','已读状态无效');
-      const updated={...rows[index],...checkedBody({...record,...patch}),seen,revision:record.revision+1};
+      const updated={...rows[index],...checkedBody(mergeRecordPatch(record,patch)),seen,revision:record.revision+1};
       rows[index]=updated; await writeSnapshot(env.BUCKET,key,rows,etag);
       return {record:forClient(updated,now),now};
     }
   }
   throw new ApiError('当前站点不支持此操作',404);
 }
-export async function handleApi(request,env) {
-  try { return jsonResponse(await route(request,env)); }
-  catch (error) { return jsonResponse({error:error instanceof ApiError || error.pushStatus ? error.message : '同步暂时不可用，请稍后重试'},error instanceof ApiError ? error.status : (error.pushStatus || 500)); }
+export async function handleApi(request,env,provider=enrichmentProvider) {
+  try { return jsonResponse(await route(request,env,provider)); }
+  catch (error) {
+    const known = error instanceof ApiError || error instanceof EnrichmentError;
+    return jsonResponse({error:known || error.pushStatus ? error.message : '同步暂时不可用，请稍后重试'},known ? error.status : (error.pushStatus || 500));
+  }
 }

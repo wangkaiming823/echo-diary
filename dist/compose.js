@@ -153,7 +153,6 @@ export function mountComposer(root, options) {
     onDelete,
     onCancel,
     transcribe,
-    smartSummary,
   } = options
   const key = JSON.stringify([account, record?.id || 'new'])
   let content = record?.content || ''
@@ -658,14 +657,6 @@ export function mountComposer(root, options) {
     persistDraft()
     try {
       const trimmed = content.trim()
-      let caption = summary || summarizeText(trimmed)
-      if (smartSummary && trimmed && !summary) {
-        try {
-          caption = (await smartSummary(trimmed))?.trim() || caption
-        } catch {
-          /* Local caption is available offline. */
-        }
-      }
       await onSave({
         ...record,
         id: noteID,
@@ -674,7 +665,7 @@ export function mountComposer(root, options) {
         content: trimmed,
         media: attachments,
         mood: manualMood,
-        summary: caption,
+        summary: summary || summarizeText(trimmed),
         openAt,
         seen: record?.seen || false,
       }, {

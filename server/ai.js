@@ -1,4 +1,5 @@
 import { check, decodeFile, RequestError } from './store.js'
+export { enrichDiary, enrichmentProvider, EnrichmentError } from './enrich.js'
 
 export async function assist(action, body, env) {
   check(env.OPENAI_API_KEY, '尚未配置云端 AI', 503)
