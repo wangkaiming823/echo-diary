@@ -1,3 +1,4 @@
+import {showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
 import { mountEcho, mountCalendar } from './reflection.js'
@@ -100,14 +101,52 @@ function appearance() {
     )[key]
   })
 }
-function detail(row) {
+function detail(row, receipt=false) {
   if (!openRecord(row)) return
-  const area = modal(
-    moods[row.mood] + ' · ' + new Date(row.time).toLocaleDateString(),
-  )
-  const body = elem('p', row.content)
-  body.className = 'record-body'
+  const area=modal(receipt?'刚记下的日记':'日记卡')
+  renderCard(area,row,updated=>detail(updated,receipt))
+  if(receipt) {
+    const {cards,title,related}=recommendations(row,rows)
+    if(related && cards.length) {
+      const deck=elem('div');deck.className='deck'
+      appendMemoryCards(deck,cards,detail);area.append(elem('h3',title),deck)
+    }
+  }
+}
+function renderCard(parent,row,onEdit) {
+  const active=store,area=elem('article');area.className='entry'
+  parent.append(area)
+  area.append(elem('small',new Date(row.time).toLocaleString()),elem('h3',faces[row.mood]+' '+moods[row.mood]))
+  const body=elem('div')
+  for(const [title,lines] of extractedFields(row.content||'')) {
+    body.append(elem('small',title),elem('p',lines.slice(0,3).join('；')))
+  }
+  if(!row.content && row.media?.some(f=>f.type.startsWith('audio/'))) body.append(elem('p','本条仅有原声，可收听或补充文字。'))
+  const edit=button(row.content?'修改文本':'补充文字',editText)
+  body.onclick=editText
+  function editText() {
+    if(area.querySelector('textarea')) return
+    const form=elem('section'),input=elem('textarea')
+    input.setAttribute('aria-label','编辑日记原文');input.value=row.content||''
+    const cancel=button('取消',()=>{form.remove();edit.hidden=false;edit.focus()})
+    const save=button('保存修改',async()=>{
+      const content=input.value.trim()
+      if(!content&&!row.media?.length) return tell('请留下一句话再保存。')
+      save.disabled=cancel.disabled=true
+      try {
+        const updated=await active.patch(row,{content,summary:summarizeText(content)})
+        if(active!==store) return
+        rows=rows.map(item=>item.id===updated.id?updated:item);syncUI()
+        if(form.isConnected && el('modal').open) onEdit(updated)
+      } finally {save.disabled=cancel.disabled=false}
+    })
+    edit.hidden=true;form.append(input,save,cancel);edit.after(form);input.focus()
+  }
   area.append(body)
+  if(row.content) {
+    const original=elem('details');original.append(elem('summary','完整原文'),elem('p',row.content));area.append(original)
+  }
+  area.append(edit)
   for (const file of row.media || []) {
     if (!file.blob) continue
     const kind = file.type.split('/')[0]
@@ -366,6 +405,13 @@ async function notifications(enable) {
   return true
 }
 function navigate(target) {
+  if(target==='add' && store) {
+    const area=modal('记一条心情')
+    el('modal').classList.add('voice-sheet')
+    const composer=editor(area,'add',store)
+    disposers.push(()=>{composer.destroy();el('modal').classList.remove('voice-sheet')})
+    return
+  }
   page = target
   panel?.destroy?.()
   panel = null
@@ -392,6 +438,17 @@ function navigate(target) {
     rows,
     isOpen: openRecord,
     onDetail: detail,
+    onCompose: ()=>navigate('add'),
+    onDay: (title,records)=>{
+      function showDay() {
+        const area=modal(title)
+        for(const original of records) {
+          const row=rows.find(r=>r.id===original.id)
+          if(row && openRecord(row)) renderCard(area,row,showDay)
+        }
+      }
+      showDay()
+    },
     initialMode: mode,
     onOpen: async (r) => {
       const latest = rows.find((row) => row.id === r.id)
@@ -408,7 +465,10 @@ function navigate(target) {
     },
     shareUrl: 'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/',
   }
-  if (target === 'echo') panel = mountEcho(root, shared)
+  if (target==='today') {
+    const update=(data)=>showToday(root,data,()=>navigate('add'))
+    update(rows);panel={update}
+  } else if (target === 'echo') panel = mountEcho(root, shared)
   else if (target === 'calendar') panel = mountCalendar(root, shared)
   else if (target === 'profile')
     panel = mountProfile(root, {
@@ -445,10 +505,12 @@ function navigate(target) {
         appearance()
       },
     })
-  else {
+  else panel=editor(root,target,active)
+}
+function editor(root,target,active) {
     const record = target === 'edit' ? editing : null
     const externalAI = !!(store.cloud && session.aiEnabled && prefs().ai)
-    panel = mountComposer(root, {
+    return mountComposer(root, {
       account: scope(),
       mode: target,
       record,
@@ -476,8 +538,10 @@ function navigate(target) {
           (a, b) => b.time - a.time,
         )
         mode = saved.openAt ? 'capsules' : 'feed'
-        navigate('echo')
+        if (target==='edit') navigate('calendar')
         syncUI()
+        if(openRecord(saved)) detail(saved,true)
+        else {el('modal').close();tell('胶囊已封存，到期后可以打开。')}
       },
       onDelete: async () => {
         await active.remove(record)
@@ -486,7 +550,6 @@ function navigate(target) {
         syncUI()
       },
     })
-  }
 }
 el('search').onclick = () => {
   const area = modal('搜索日记'),

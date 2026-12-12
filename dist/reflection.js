@@ -1,12 +1,13 @@
+import {faces,highlights} from './journal.js'
 import qrcode from './vendor/qrcode.js'
 
 const moods = [
-  { name: '平静', face: '☺', color: '#aed6d9' },
-  { name: '开心', face: '☻', color: '#f5d783' },
-  { name: '期待', face: '◡', color: '#b9d6a9' },
-  { name: '难过', face: '☹', color: '#b4c2e6' },
-  { name: '紧张', face: '⊗', color: '#c7b5d8' },
-  { name: '疲惫', face: '−', color: '#d9d1bd' },
+  { name: '平静', face: faces[0], color: '#aed6d9' },
+  { name: '开心', face: faces[1], color: '#f5d783' },
+  { name: '期待', face: faces[2], color: '#b9d6a9' },
+  { name: '难过', face: faces[3], color: '#b4c2e6' },
+  { name: '紧张', face: faces[4], color: '#c7b5d8' },
+  { name: '疲惫', face: faces[5], color: '#d9d1bd' },
 ]
 const moodOf = (row) => moods[Number(row.mood)] || moods[0]
 const timeOf = (row) => new Date(row.time).getTime()
@@ -395,19 +396,7 @@ export function mountEcho(root, options = {}) {
         ),
       )
     if (mode === 'feed') {
-      const list = document.createDocumentFragment()
-      let prev = ''
-      for (const r of available) {
-        const key = dateKey(new Date(r.time))
-        if (key !== prev) {
-          list.append(el('h3', tabTitle(r), 'rf-date'))
-          prev = key
-        }
-        list.append(diaryButton(r, () => detail(r)))
-      }
-      if (!available.length)
-        list.append(el('p', '写下第一篇日记后，就能在这里回看。', 'rf-empty'))
-      area.replaceChildren(list)
+      highlights(area,rows,options.onCompose,options.onDetail)
       return
     }
     const capsules = sortNew(rows.filter((r) => r.openAt))
@@ -439,21 +428,9 @@ export function mountEcho(root, options = {}) {
     field?.destroy()
     field = null
     area.replaceChildren()
-    tabs.replaceChildren(
-      buttonGroup(
-        [
-          ['feed', '日记'],
-          ['capsules', '胶囊'],
-        ],
-        mode,
-        (next) => {
-          if (next !== mode) {
-            mode = next
-            layout()
-          }
-        },
-      ),
-    )
+    tabs.replaceChildren(action(mode === 'capsules' ? '返回高光回声' : '查看时间胶囊', () => {
+      mode=mode==='capsules'?'feed':'capsules'; layout()
+    },'compose-link'))
     if (mode === 'capsules') {
       pool = el('div', undefined, 'rf-pool')
       pages = el('div', undefined, 'rf-pager')
@@ -502,7 +479,7 @@ function gridFor(days, grouped, open, compact = false, week = false) {
     for (let i = 0; i < (days[0].getDay() + 6) % 7; i++) grid.append(el('span'))
   for (const date of days) {
     const rows = grouped.get(dateKey(date)) || [],
-      primary = tally(rows)[0]?.[0]
+      primary = rows.length ? moodOf(rows[0]) : null
     const b = action('', () => open(date, rows))
     b.append(el('span', String(date.getDate())))
     const face = el('i', primary?.face || '·')
@@ -511,7 +488,7 @@ function gridFor(days, grouped, open, compact = false, week = false) {
     if (sameDay(date, new Date())) b.setAttribute('aria-current', 'date')
     b.setAttribute(
       'aria-label',
-      `${shortDay(date)}，${rows.length} 条记录${primary ? '，主要情绪' + primary.name : ''}`,
+      `${shortDay(date)}，${rows.length} 条记录${primary ? '，最近心情' + primary.name : ''}`,
     )
     grid.append(b)
   }
@@ -534,6 +511,7 @@ export function mountCalendar(root, options = {}) {
   const isOpen = options.isOpen || defaultOpen
   function showDate(date, records) {
     dialog?.close()
+    if(records.length && options.onDay) {options.onDay(shortDay(date),records);return}
     dialog = modal(shortDay(date))
     dialog.append(distribution(records))
     for (const row of records) {
