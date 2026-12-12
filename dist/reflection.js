@@ -1,4 +1,5 @@
 import {faces,highlights} from './journal.js'
+import {dueCapsules, inJournal, openRecord} from './storage.js'
 import qrcode from './vendor/qrcode.js'
 
 const moods = [
@@ -18,8 +19,6 @@ const shiftDay = (date, count) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + count)
 const monday = (date) => shiftDay(date, -((date.getDay() + 6) % 7))
 const sameDay = (a, b) => dateKey(a) === dateKey(b)
-const defaultOpen = (row) =>
-  !row.locked && (!row.openAt || Date.now() >= row.openAt)
 const sortNew = (rows) => [...rows].sort((a, b) => timeOf(b) - timeOf(a))
 const summary = (row) =>
   row.summary ||
@@ -94,6 +93,20 @@ function diaryButton(row, click) {
 }
 
 const emptyCapsule = { id: Symbol('empty capsule'), mood: 0 }
+
+function sealedStamp(openAt, now) {
+  const seconds = Math.ceil((openAt - now) / 1000)
+  if (seconds <= 0) return '等待解锁'
+  if (seconds <= 60) return `${seconds} 秒后拆开`
+  const days = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+  const remaining = days(new Date(openAt)) - days(new Date(now))
+  return remaining ? `${remaining} 天后拆开` : '今天拆开'
+}
+
+function replyExcerpt(record) {
+  const chars = Array.from((record.reply ?? record.response ?? '').trim().replace(/\s+/g, ' '))
+  return chars.length > 9 ? chars.slice(0, 8).join('') + '…' : chars.join('')
+}
 
 // The same buttons and bodies stay in the field across data refreshes.
 function capsuleField(container, activate) {
@@ -373,12 +386,12 @@ function capsuleField(container, activate) {
           label = '写第一颗胶囊'
         } else if (isOpen(row)) {
           state = row.seen ? 'opened' : 'ready'
-          stamp = row.seen ? '重读' : '拆开'
+          stamp = row.seen ? replyExcerpt(row) || '已拆开' : '拆开'
           label = `${mood.name}胶囊，可${row.seen ? '重读' : '打开'}`
         } else {
           state = 'sealed'
-          stamp = shortDay(new Date(row.openAt))
-          label = `${mood.name}胶囊，${stamp}打开`
+          stamp = sealedStamp(row.openAt, Date.now())
+          label = `${mood.name}胶囊，${new Date(row.openAt).toLocaleString('zh-CN')} 打开`
         }
         if (b.stamp.textContent !== stamp) b.stamp.textContent = stamp
         if (b.node.dataset.mood !== String(moodIndex)) {
@@ -389,10 +402,41 @@ function capsuleField(container, activate) {
         if (b.node.dataset.state !== state) b.node.dataset.state = state
         if (b.node.getAttribute('aria-label') !== label)
           b.node.setAttribute('aria-label', label)
+        b.node.title = row.seen && (row.reply ?? row.response) ? '回信：' + stamp : label
         return b
       })
       for (const b of existing.values()) b.node.remove()
+      if (!bodies.some(b => b.held)) {
+        const focus = document.activeElement
+        for (const [i, b] of bodies.entries()) {
+          const before = container.children[i]
+          if (before !== b.node) container.insertBefore(b.node, before)
+        }
+        if (container.contains(focus) && document.activeElement !== focus)
+          focus.focus({preventScroll: true})
+      }
       if (resizeNeeded) resize()
+    },
+    showArrival(id) {
+      const body = bodies.find(b => b.row.id === id)
+      if (!body) return
+      body.node.classList.add('rf-arriving')
+      body.node.addEventListener('animationend', () => body.node.classList.remove('rf-arriving'), {once: true})
+    },
+    updateCountdowns() {
+      const now = Date.now()
+      const midnight = shiftDay(new Date(now), 1).getTime()
+      let next = Infinity
+      for (const b of bodies) {
+        if (b.node.dataset.state !== 'sealed') continue
+        const remaining = b.row.openAt - now
+        const text = sealedStamp(b.row.openAt, now)
+        if (b.stamp.textContent !== text) b.stamp.textContent = text
+        if (remaining <= 0) continue
+        const delay = remaining <= 60000 ? (remaining % 1000 || 1000) : remaining - 60000
+        next = Math.min(next, delay, midnight - now)
+      }
+      return next
     },
     destroy() {
       destroyed = true
@@ -402,6 +446,29 @@ function capsuleField(container, activate) {
       reduced.removeEventListener('change', syncAnimation)
     },
   }
+}
+
+export function appendRecordMedia(parent, record) {
+  const urls = []
+  for (const file of record.media || []) {
+    const kind = file.type?.split('/')[0]
+    if (!file.blob || !['image', 'audio', 'video'].includes(kind)) continue
+    const figure = el('figure', undefined, 'rf-attachment')
+    const media = el(kind === 'image' ? 'img' : kind)
+    const label = file.name || {image: '照片', audio: '原声', video: '视频'}[kind]
+    const url = URL.createObjectURL(file.blob)
+    urls.push(url)
+    media.src = url
+    if (kind === 'image') media.alt = label
+    else {
+      media.controls = true
+      media.preload = 'metadata'
+      media.setAttribute('aria-label', label)
+    }
+    figure.append(media, el('figcaption', label))
+    parent.append(figure)
+  }
+  return () => urls.forEach(url => URL.revokeObjectURL(url))
 }
 
 function showLetter(box, record, firstOpening, options) {
@@ -421,16 +488,12 @@ function showLetter(box, record, firstOpening, options) {
   past.append(
     heading,
     el('small', mood.name, 'rf-letter-mood'),
-    el('p', record.content || summary(record), 'rf-letter-body'),
   )
-  if (options.onDetail)
-    past.append(action('查看或编辑完整记录', () => {
-      box.close()
-      options.onDetail(record)
-    }, 'rf-letter-link'))
+  if (record.content) past.append(el('p', record.content, 'rf-letter-body'))
+  box.addEventListener('close', appendRecordMedia(past, record), {once: true})
 
   const present = el('section', undefined, 'rf-present')
-  const responseHeading = el('h3', '现在的我')
+  const responseHeading = el('h3', '给当时的自己回一句')
   const response = el('div', undefined, 'rf-response')
   const status = el('p', undefined, 'rf-reply-status')
   status.setAttribute('role', 'status')
@@ -441,7 +504,7 @@ function showLetter(box, record, firstOpening, options) {
     if (!editing) {
       if (savedText) response.append(el('p', savedText, 'rf-letter-body'))
       if (options.onReply) {
-        const edit = action('编辑回应', () => {
+        const edit = action('编辑回信', () => {
           status.textContent = ''
           renderReply(true, true)
         }, 'rf-letter-link')
@@ -454,9 +517,9 @@ function showLetter(box, record, firstOpening, options) {
     input.maxLength = 2000
     input.rows = 3
     input.placeholder = '今天想对那时的自己说什么？'
-    input.setAttribute('aria-label', '现在的我')
+    input.setAttribute('aria-label', '给当时的自己回一句')
     input.value = savedText
-    const save = action('保存回应', async () => {
+    const save = action('保存回信', async () => {
       const text = input.value.trim()
       if (save.disabled) return
       save.disabled = true
@@ -468,12 +531,12 @@ function showLetter(box, record, firstOpening, options) {
         record = updated || { ...record, reply: text }
         savedText = record.reply ?? record.response ?? text
         renderReply(!savedText, true)
-        status.textContent = '回应已保存'
+        status.textContent = '回信已保存'
       } catch (error) {
         if (!box.open) return
         input.readOnly = false
         save.disabled = false
-        status.textContent = error?.message || '回应未保存，请重试。'
+        status.textContent = error?.message || '回信未保存，请重试。'
       }
     }, 'rf-primary')
     save.disabled = true
@@ -513,14 +576,32 @@ function showLetter(box, record, firstOpening, options) {
 }
 
 export async function openEchoCapsule(row, options, newDialog = modal) {
-  const isOpen = options.isOpen || defaultOpen
+  const isOpen = options.isOpen || openRecord
   if (!isOpen(row)) {
-    newDialog('封存中').append(
+    const box = newDialog('封存中')
+    box.dataset.sealedId = row.id
+    box.append(
       el(
         'p',
         `这颗胶囊将在 ${new Date(row.openAt).toLocaleString('zh-CN')} 打开。`,
       ),
     )
+    if (options.onDeleteSealed) {
+      const remove = action('删除这颗胶囊', async () => {
+        if (!window.confirm('确定删除这颗尚未拆开的胶囊？信件和附件将一并删除。')) return
+        remove.disabled = true
+        try {
+          await options.onDeleteSealed(row)
+          box.close()
+        } catch (error) {
+          remove.disabled = false
+          status.textContent = error?.message || '删除失败，请重试。'
+        }
+      }, 'rf-delete')
+      const status = el('p')
+      status.setAttribute('role', 'status')
+      box.append(remove, status)
+    }
     return
   }
   const firstOpening = !row.seen
@@ -543,22 +624,38 @@ export async function openEchoCapsule(row, options, newDialog = modal) {
   }
 }
 
-export function dueCapsules(rows, isOpen = defaultOpen) {
-  return sortNew(rows.filter(row => row.openAt && !row.seen && isOpen(row)))
-}
+export {dueCapsules}
 
 export function mountCapsules(area, options, openCapsule) {
-  const isOpen = options.isOpen || defaultOpen
-  let page = 0
-  let rows = options.rows
+  const isOpen = options.isOpen || openRecord
+  let page = 0, clock
+  let rows = options.rows || []
   const pool = el('div', undefined, 'rf-pool')
   const pages = el('div', undefined, 'rf-pager')
   const hint = el('p', undefined, 'rf-field-hint')
-  area.append(pool, hint, pages)
+  const footer = el('div', undefined, 'rf-field-footer')
+  footer.append(hint)
+  if (options.onComposeCapsule) {
+    const write = action('写给未来的自己', options.onComposeCapsule, 'rf-compose-capsule')
+    const envelope = el('span', undefined, 'rf-envelope')
+    envelope.setAttribute('aria-hidden', 'true')
+    write.prepend(envelope)
+    footer.append(write)
+  }
+  area.append(pool, footer, pages)
   const field = capsuleField(pool, row =>
     row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row))
-  function refresh() {
-    const capsules = sortNew(rows.filter((r) => r.openAt))
+  function updateCountdowns() {
+    clearTimeout(clock)
+    if (document.hidden) return
+    const next = field.updateCountdowns()
+    if (Number.isFinite(next)) clock = setTimeout(updateCountdowns, Math.max(20, next))
+  }
+  document.addEventListener('visibilitychange', updateCountdowns)
+  function refresh(revealId) {
+    const due = dueCapsules(rows, isOpen)
+    const capsules = [...due, ...sortNew(rows.filter(r => r.openAt && (r.seen || !isOpen(r))))]
+    if (revealId) page = Math.max(0, Math.floor(capsules.findIndex(r => r.id === revealId) / 32))
     page = Math.max(0, Math.min(page, Math.ceil(capsules.length / 32) - 1))
     const preview = !capsules.length && Boolean(options.onComposeCapsule)
     pool.hidden = !capsules.length && !preview
@@ -566,9 +663,11 @@ export function mountCapsules(area, options, openCapsule) {
       preview ? [emptyCapsule] : capsules.slice(page * 32, (page + 1) * 32),
       isOpen,
     )
+    if (revealId) field.showArrival(revealId)
+    updateCountdowns()
     hint.hidden = pool.hidden
     const instruction = preview
-      ? '拖动试试，轻点写下第一颗胶囊。'
+      ? '轻点胶囊，写第一封信。'
       : '拖动胶囊，轻点查看。'
     if (hint.textContent !== instruction) hint.textContent = instruction
     pages.replaceChildren()
@@ -596,14 +695,19 @@ export function mountCapsules(area, options, openCapsule) {
   refresh()
   return {
     update(next) { rows = next; refresh() },
-    destroy() { field.destroy() },
+    revealCapsule(id) { refresh(id) },
+    destroy() {
+      clearTimeout(clock)
+      document.removeEventListener('visibilitychange', updateCountdowns)
+      field.destroy()
+    },
   }
 }
 
 export function mountEcho(root, options = {}) {
   let rows = options.rows || []
   let mode
-  let manual = false
+  let manual = Boolean(options.initialMode)
   let panel, dialog
   const tabs = el('div', undefined, 'rf-tabs echo-tabs')
   tabs.setAttribute('role', 'group')
@@ -613,8 +717,12 @@ export function mountEcho(root, options = {}) {
   const capsules = action('胶囊', () => select('capsules'))
   const badge = el('em', '', 'echo-due-count')
   capsules.append(badge)
+  badge.setAttribute('aria-hidden', 'true')
   tabs.append(feed, capsules)
-  root.replaceChildren(tabs, area)
+  const isOpen = options.isOpen || openRecord
+  let firstDue
+  const notice = action('', () => openCapsule(firstDue), 'rf-notice')
+  root.replaceChildren(tabs, notice, area)
 
   function openCapsule(row) {
     return openEchoCapsule(row, options, title => {
@@ -629,10 +737,28 @@ export function mountEcho(root, options = {}) {
   }
   function select(next) {
     manual = true
+    if (mode !== next) options.onModeChange?.(next)
     render(next)
   }
   function render(next) {
-    const count = dueCapsules(rows, options.isOpen).length
+    const due = dueCapsules(rows, isOpen)
+    const count = due.length
+    firstDue = due[0]
+    notice.hidden = !count
+    if (count) notice.textContent = `✉　${count} 颗胶囊到时间了`
+    if (dialog?.open && dialog.dataset.sealedId) {
+      const current = rows.find(row => row.id === dialog.dataset.sealedId)
+      if (!current) dialog.close()
+      else if (isOpen(current)) {
+        delete dialog.dataset.sealedId
+        dialog.querySelector('h2').textContent = '胶囊到时间了'
+        dialog.setAttribute('aria-label', '胶囊到时间了')
+        dialog.querySelectorAll(':scope > :not(header)').forEach(node => node.remove())
+        const open = action('拆开胶囊', () => openCapsule(current), 'rf-primary')
+        dialog.append(open)
+        open.focus()
+      }
+    }
     badge.textContent = String(count)
     badge.hidden = !count
     capsules.setAttribute('aria-label', count ? '胶囊，'+count+' 颗到期未拆' : '胶囊')
@@ -655,8 +781,12 @@ export function mountEcho(root, options = {}) {
     }
   }
   const defaultMode = () => dueCapsules(rows, options.isOpen).length ? 'capsules' : 'feed'
-  render(defaultMode())
+  render(options.initialMode || defaultMode())
   return {
+    revealCapsule(id) {
+      select('capsules')
+      panel.revealCapsule(id)
+    },
     update(next) {
       const firstLoad = !rows.length
       rows = next
@@ -726,7 +856,7 @@ export function mountCalendar(root, options = {}) {
     cursor = new Date(),
     period = 'month',
     dialog
-  const isOpen = options.isOpen || defaultOpen
+  const isOpen = options.isOpen || openRecord
   function showDate(date, records) {
     dialog?.close()
     if(records.length && options.onDay) {options.onDay(shortDay(date),records);return}
@@ -1015,7 +1145,6 @@ export function mountShare(root, options = {}) {
     generation = 0,
     dialog = null,
     refreshPreview = null
-  const isOpen = options.isOpen || defaultOpen
   function launch() {
     const box = modal('导出心情卡片')
     dialog = box
@@ -1087,7 +1216,7 @@ export function mountShare(root, options = {}) {
         ? sortNew(
             rows.filter((r) => {
               const key = dateKey(new Date(r.time))
-              return isOpen(r) && key >= from.value && key <= to.value
+              return inJournal(r) && key >= from.value && key <= to.value
             }),
           )
         : []

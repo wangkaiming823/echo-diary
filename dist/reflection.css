@@ -86,11 +86,42 @@
     radial-gradient(ellipse at 22% 12%, #fffaf0, transparent 67%),
     linear-gradient(145deg, #f6f1e7 15%, #f0eee4 58%, #e5e8de);
 }
+.rf-field-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-inline: 4px;
+}
 .rf-field-hint {
-  margin: 12px 0 0;
-  font-size: .85rem;
-  text-align: center;
+  flex: 1 1 8em;
+  margin: 0;
+  font-size: .8125rem;
+  line-height: 1.5;
   color: #626b60;
+}
+.rf-compose-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 4px 2px;
+  border-radius: 4px;
+  background: transparent;
+  color: #465f4b;
+  font-size: .875rem;
+  font-weight: 500;
+}
+.rf-envelope::before {
+  content: '✉︎';
+  font-size: 1.05em;
+}
+@media (hover: hover) {
+  .rf-compose-capsule:hover {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
 }
 .rf-pool[hidden],
 .rf-preview[hidden],
@@ -229,6 +260,49 @@
 }
 .rf-capsule[data-state='ready'] small {
   font-weight: 700;
+}
+.rf-capsule[data-state='ready']:not([data-dragging]) { z-index: 1; }
+.rf-capsule[data-state='ready'] .rf-skin {
+  box-shadow: inset 2px 3px 10px #fff4d659, inset -5px -7px 15px #536e721a,
+    0 0 0 2px #fff2c6, 0 0 16px 4px #ebcc7699;
+}
+.rf-capsule[data-state='opened'] small {
+  inset-inline: 10%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rf-arriving .rf-skin { animation: rf-arrive .55s ease-out both; }
+  @keyframes rf-arrive {
+    from { translate: 0 -28px; opacity: 0; }
+    70% { translate: 0 3px; }
+    to { translate: 0 0; opacity: 1; }
+  }
+}
+.rf-delete {
+  color: #88444b;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.rf-attachment {
+  margin: 14px 0 0;
+}
+.rf-attachment :is(audio, img, video) {
+  display: block;
+  max-width: 100%;
+}
+.rf-attachment audio { width: 100%; }
+.rf-attachment :is(img, video) {
+  max-height: 36dvh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.rf-attachment figcaption {
+  margin-top: 4px;
+  color: #545f51;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
 }
 .rf-dialog {
   box-sizing: border-box;
