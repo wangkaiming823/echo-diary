@@ -1,4 +1,5 @@
 import {openRecord, moods} from './storage.js'
+import {mountBuddy} from './buddy.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
 const day=t=>new Date(t).toLocaleDateString('sv-SE')
 const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node}
@@ -70,6 +71,18 @@ export function showToday(root,rows,compose) {
   $('dailyNote').textContent=entries.length ? '今天已记 '+entries.length+' 条，最近一条在 '+new Date(entries[0].time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}) : '点一下加号，说说今天印象最深的事。';
   $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
   $('recordToday').onclick=compose;
+  // 陪伴云朵：显示今天最后一条的心情（用户手选），点它和点「记录今日心情」一样。
+  const host=document.createElement('div');
+  host.className='today-buddy'; host.id='todayBuddy';
+  host.setAttribute('role','button'); host.tabIndex=0;
+  host.setAttribute('aria-label',$('recordToday').textContent.replace(/^＋\s*/,''));
+  const buddy=mountBuddy(host);
+  const latest=entries.reduce((a,b)=>!a||b.time>a.time?b:a,null);
+  buddy.setMood(latest ? latest.mood : null);
+  buddy.say('今天宜'+String(good).split(/[、，,\s]+/)[0]);
+  host.onclick=compose;
+  host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();compose()}};
+  root.prepend(host);
 }
 const shuffled = new Map();
 function randomHighlights(records) {

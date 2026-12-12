@@ -550,9 +550,10 @@ function editor(root,target,active,startSealed = false) {
         : prefs().localAiLanguage
           ? (content) => summarizeOnDevice(content, prefs().localAiLanguage)
           : undefined,
-      onSave: async (row) => {
+      onSave: async (row, hooks) => {
         const saved = await active.save(row, !!record)
         if (store !== active) return
+        await hooks?.celebrate?.()
         rows = [saved, ...rows.filter((r) => r.id !== saved.id)].sort(
           (a, b) => b.time - a.time,
         )
