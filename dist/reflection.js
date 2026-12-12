@@ -911,7 +911,7 @@ function wrapLine(c, value, width, limit = 2) {
     ? [...lines.slice(0, limit - 1), lines[limit - 1].slice(0, -1) + '…']
     : lines
 }
-function drawCard(canvas, rows, from, to, theme, quote, href) {
+function drawCard(canvas, rows, from, to, theme, quote) {
   const c = canvas.getContext('2d'),
     palette = palettes[theme]
   canvas.width = 900
@@ -960,7 +960,7 @@ function drawCard(canvas, rows, from, to, theme, quote, href) {
   c.moveTo(88, 934)
   c.lineTo(812, 934)
   c.stroke()
-  qrStamp(c, href, 86, 970)
+  qrStamp(c, 'https://echo-diary-steel.vercel.app/', 86, 970)
   c.fillStyle = palette.ink
   c.font = 'bold 27px sans-serif'
   c.fillText('你的今天，是什么颜色？', 275, 1027)
@@ -973,19 +973,6 @@ function control(label, field) {
   box.append(field)
   return box
 }
-function publicShareUrl(candidate) {
-  const fallback =
-    'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/'
-  try {
-    const url = new URL(candidate || location.origin)
-    if (
-      url.protocol === 'https:' &&
-      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    )
-      return url.origin + '/'
-  } catch {}
-  return fallback
-}
 export function mountShare(root, options = {}) {
   let rows = options.rows || [],
     file = null,
@@ -996,7 +983,6 @@ export function mountShare(root, options = {}) {
   function launch() {
     const box = modal('导出心情卡片')
     dialog = box
-    const url = publicShareUrl(options.shareUrl)
     const picker = el('section', undefined, 'rf-card-options')
     const from = el('input'),
       to = el('input')
@@ -1088,7 +1074,6 @@ export function mountShare(root, options = {}) {
         to.value,
         theme.value,
         hide.checked ? '' : quote.value,
-        url,
       )
       canvas.toBlob((blob) => {
         if (version !== generation || !box.open) return

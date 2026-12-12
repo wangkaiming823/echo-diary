@@ -620,7 +620,6 @@ function navigate(target, startSealed = false) {
       }
       showDay()
     },
-    shareUrl: 'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/',
   }
   if (target==='today') {
     const update=(data)=>showToday(root,data,()=>navigate('add'))
