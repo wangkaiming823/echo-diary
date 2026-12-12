@@ -236,7 +236,7 @@ function capsuleField(container, activate) {
       Math.sqrt((width * height * 0.51) / Math.max(1, totalArea)),
     )
     for (const b of bodies) {
-      b.r = Math.min(width / 2, height / 2, b.base * scale)
+      b.r = 0.85 * Math.min(width / 2, height / 2, b.base * scale)
       b.node.style.width = b.node.style.height = `${b.r * 2}px`
       if (b.x === null) {
         b.x = b.r + Math.random() * (width - 2 * b.r)
