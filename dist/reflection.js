@@ -709,6 +709,11 @@ export function setCapsuleBadge(badge, count) {
   badge.hidden = count === 0
 }
 
+export function capsuleDeliveryMessage(count) {
+  const quantity = '零一两三四五六七八九十'[count] ?? count
+  return `你有${quantity}枚今天送达的胶囊`
+}
+
 export function mountEcho(root, options = {}) {
   let rows = options.rows || []
   let mode
@@ -749,7 +754,7 @@ export function mountEcho(root, options = {}) {
     const count = due.length
     firstDue = due[0]
     notice.hidden = !count
-    if (count) notice.textContent = `✉　${count} 颗胶囊到时间了`
+    if (count) notice.textContent = `✉　${capsuleDeliveryMessage(count)}`
     if (dialog?.open && dialog.dataset.sealedId) {
       const current = rows.find(row => row.id === dialog.dataset.sealedId)
       if (!current) dialog.close()

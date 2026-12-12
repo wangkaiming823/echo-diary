@@ -4,7 +4,7 @@ import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
-import { appendRecordMedia, mountEcho, mountCalendar, openEchoCapsule, setCapsuleBadge } from './reflection.js'
+import { appendRecordMedia, capsuleDeliveryMessage, mountEcho, mountCalendar, openEchoCapsule, setCapsuleBadge } from './reflection.js'
 import { mountProfile } from './profile.js'
 import {
   api,
@@ -333,7 +333,7 @@ function syncUI() {
   panel?.update?.(rows, due)
   if (!document.hidden && due.some(r => !announcedDue.has(r.id))) {
     for (const row of due) announcedDue.add(row.id)
-    tell(count === 1 ? '有一颗胶囊到时间了' : `有 ${count} 颗胶囊到时间了`)
+    tell(capsuleDeliveryMessage(count))
   }
 }
 function armTimer() {
