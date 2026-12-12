@@ -624,63 +624,36 @@ export async function openEchoCapsule(row, options, newDialog = modal) {
   }
 }
 
-export function mountEcho(root, options = {}) {
-  let rows = options.rows || [],
-    mode = options.initialMode || 'feed',
-    page = 0,
-    field,
-    dialog
+export {dueCapsules}
+
+export function mountCapsules(area, options, openCapsule) {
   const isOpen = options.isOpen || openRecord
-  const tabs = el('div'),
-    notice = el('div'),
-    area = el('div')
-  root.replaceChildren(tabs, notice, area)
-  let pool, pages, hint, badge, clock, revealId
+  let page = 0, clock
+  let rows = options.rows || []
+  const pool = el('div', undefined, 'rf-pool')
+  const pages = el('div', undefined, 'rf-pager')
+  const hint = el('p', undefined, 'rf-field-hint')
+  const footer = el('div', undefined, 'rf-field-footer')
+  footer.append(hint)
+  if (options.onComposeCapsule) {
+    const write = action('写给未来的自己', options.onComposeCapsule, 'rf-compose-capsule')
+    const envelope = el('span', undefined, 'rf-envelope')
+    envelope.setAttribute('aria-hidden', 'true')
+    write.prepend(envelope)
+    footer.append(write)
+  }
+  area.append(pool, footer, pages)
+  const field = capsuleField(pool, row =>
+    row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row))
   function updateCountdowns() {
     clearTimeout(clock)
-    if (!field || document.hidden) return
+    if (document.hidden) return
     const next = field.updateCountdowns()
     if (Number.isFinite(next)) clock = setTimeout(updateCountdowns, Math.max(20, next))
   }
-  function newDialog(title) {
-    dialog?.close()
-    dialog = modal(title)
-    return dialog
-  }
-  const openCapsule = (row) => openEchoCapsule(row, options, newDialog)
-  let firstDue
-  const dueButton = action('', () => openCapsule(firstDue), 'rf-notice')
-  notice.append(dueButton)
-  function detail(row) {
-    if (row.openAt) openCapsule(row)
-    else if (options.onDetail) options.onDetail(row)
-    else newDialog(tabTitle(row)).append(el('p', row.content || summary(row)))
-  }
-  function refresh() {
+  document.addEventListener('visibilitychange', updateCountdowns)
+  function refresh(revealId) {
     const due = dueCapsules(rows, isOpen)
-    firstDue = due[0]
-    badge.hidden = !due.length
-    badge.textContent = due.length || ''
-    badge.parentNode.setAttribute('aria-label', due.length ? `胶囊，${due.length} 颗待拆` : '胶囊')
-    if (dialog?.open && dialog.dataset.sealedId) {
-      const current = rows.find(row => row.id === dialog.dataset.sealedId)
-      if (!current) dialog.close()
-      else if (isOpen(current)) {
-        delete dialog.dataset.sealedId
-        dialog.querySelector('h2').textContent = '胶囊到时间了'
-        dialog.querySelectorAll(':scope > :not(header)').forEach(node => node.remove())
-        const open = action('拆开胶囊', () => openCapsule(current), 'rf-primary')
-        dialog.append(open)
-        open.focus()
-      }
-    }
-    notice.hidden = !due.length
-    const dueLabel = `✉　${due.length} 颗胶囊到时间了`
-    if (dueButton.textContent !== dueLabel) dueButton.textContent = dueLabel
-    if (mode === 'feed') {
-      highlights(area, rows, options.onCompose, detail)
-      return
-    }
     const capsules = [...due, ...sortNew(rows.filter(r => r.openAt && (r.seen || !isOpen(r))))]
     if (revealId) page = Math.max(0, Math.floor(capsules.findIndex(r => r.id === revealId) / 32))
     page = Math.max(0, Math.min(page, Math.ceil(capsules.length / 32) - 1))
@@ -690,10 +663,7 @@ export function mountEcho(root, options = {}) {
       preview ? [emptyCapsule] : capsules.slice(page * 32, (page + 1) * 32),
       isOpen,
     )
-    if (revealId) {
-      field.showArrival(revealId)
-      revealId = null
-    }
+    if (revealId) field.showArrival(revealId)
     updateCountdowns()
     hint.hidden = pool.hidden
     const instruction = preview
@@ -722,69 +692,107 @@ export function mountEcho(root, options = {}) {
       )
     }
   }
-  function layout() {
-    clearTimeout(clock)
-    field?.destroy()
-    field = null
-    area.replaceChildren()
-    const modes = buttonGroup(
-      [['feed', '高光'], ['capsules', '胶囊']],
-      mode,
-      (next) => {
-        if (next === mode) return
-        mode = next
-        options.onModeChange?.(mode)
-        layout()
-        tabs.querySelector('[aria-pressed="true"]').focus()
-      },
-    )
-    modes.setAttribute('role', 'group')
-    modes.setAttribute('aria-label', '回声视图')
-    badge = el('span', undefined, 'rf-due-badge')
-    badge.setAttribute('aria-hidden', 'true')
-    modes.lastElementChild.append(badge)
-    tabs.replaceChildren(modes)
-    if (mode === 'capsules') {
-      pool = el('div', undefined, 'rf-pool')
-      pages = el('div', undefined, 'rf-pager')
-      const footer = el('div', undefined, 'rf-field-footer')
-      hint = el('p', undefined, 'rf-field-hint')
-      footer.append(hint)
-      if (options.onComposeCapsule) {
-        const write = action('写给未来的自己', options.onComposeCapsule, 'rf-compose-capsule')
-        const envelope = el('span', undefined, 'rf-envelope')
-        envelope.setAttribute('aria-hidden', 'true')
-        write.prepend(envelope)
-        footer.append(write)
-      }
-      area.append(pool, footer, pages)
-      field = capsuleField(pool, (row) =>
-        row === emptyCapsule ? options.onComposeCapsule() : openCapsule(row),
-      )
-      area.before(notice)
-    } else area.before(notice)
-    refresh()
-  }
-  layout()
+  refresh()
   return {
-    revealCapsule(id) {
-      revealId = id
-      if (mode === 'capsules') refresh()
-      else {
-        mode = 'capsules'
-        options.onModeChange?.(mode)
-        layout()
-      }
-    },
-    update(next) {
-      rows = next
-      refresh()
-    },
+    update(next) { rows = next; refresh() },
+    revealCapsule(id) { refresh(id) },
     destroy() {
       clearTimeout(clock)
-      field?.destroy()
-      dialog?.close()
+      document.removeEventListener('visibilitychange', updateCountdowns)
+      field.destroy()
     },
+  }
+}
+
+export function mountEcho(root, options = {}) {
+  let rows = options.rows || []
+  let mode
+  let manual = Boolean(options.initialMode)
+  let panel, dialog
+  const tabs = el('div', undefined, 'rf-tabs echo-tabs')
+  tabs.setAttribute('role', 'group')
+  tabs.setAttribute('aria-label', '回声视图')
+  const area = el('section')
+  const feed = action('高光', () => select('feed'))
+  const capsules = action('胶囊', () => select('capsules'))
+  const badge = el('em', '', 'echo-due-count')
+  capsules.append(badge)
+  badge.setAttribute('aria-hidden', 'true')
+  tabs.append(feed, capsules)
+  const isOpen = options.isOpen || openRecord
+  let firstDue
+  const notice = action('', () => openCapsule(firstDue), 'rf-notice')
+  root.replaceChildren(tabs, notice, area)
+
+  function openCapsule(row) {
+    return openEchoCapsule(row, options, title => {
+      dialog?.close()
+      dialog = modal(title)
+      return dialog
+    })
+  }
+  function detail(row) {
+    if (row.openAt) openCapsule(row)
+    else options.onDetail?.(row)
+  }
+  function select(next) {
+    manual = true
+    if (mode !== next) options.onModeChange?.(next)
+    render(next)
+  }
+  function render(next) {
+    const due = dueCapsules(rows, isOpen)
+    const count = due.length
+    firstDue = due[0]
+    notice.hidden = !count
+    if (count) notice.textContent = `✉　${count} 颗胶囊到时间了`
+    if (dialog?.open && dialog.dataset.sealedId) {
+      const current = rows.find(row => row.id === dialog.dataset.sealedId)
+      if (!current) dialog.close()
+      else if (isOpen(current)) {
+        delete dialog.dataset.sealedId
+        dialog.querySelector('h2').textContent = '胶囊到时间了'
+        dialog.setAttribute('aria-label', '胶囊到时间了')
+        dialog.querySelectorAll(':scope > :not(header)').forEach(node => node.remove())
+        const open = action('拆开胶囊', () => openCapsule(current), 'rf-primary')
+        dialog.append(open)
+        open.focus()
+      }
+    }
+    badge.textContent = String(count)
+    badge.hidden = !count
+    capsules.setAttribute('aria-label', count ? '胶囊，'+count+' 颗到期未拆' : '胶囊')
+    if (mode !== next) {
+      panel?.destroy()
+      area.replaceChildren()
+      mode = next
+      feed.setAttribute('aria-pressed', String(mode === 'feed'))
+      capsules.setAttribute('aria-pressed', String(mode === 'capsules'))
+      if (mode === 'capsules') {
+        panel = mountCapsules(area, {...options, rows}, openCapsule)
+        return
+      }
+    }
+    if (mode === 'capsules') panel.update(rows)
+    else {
+      panel?.destroy()
+      const destroy = highlights(area, rows, options.onCompose, detail, options.highlightHistory, options.titleFor)
+      panel = {destroy}
+    }
+  }
+  const defaultMode = () => dueCapsules(rows, options.isOpen).length ? 'capsules' : 'feed'
+  render(options.initialMode || defaultMode())
+  return {
+    revealCapsule(id) {
+      select('capsules')
+      panel.revealCapsule(id)
+    },
+    update(next) {
+      const firstLoad = !rows.length
+      rows = next
+      render(firstLoad && !manual ? defaultMode() : mode)
+    },
+    destroy() { panel?.destroy(); dialog?.close() },
   }
 }
 
@@ -820,6 +828,11 @@ function gridFor(days, grouped, open, compact = false, week = false) {
     const face = el('i', primary?.face || '·')
     face.style.setProperty('--mood', primary?.color || '#eeeae3')
     b.append(face)
+    if (!compact && !week && rows.length > 1) {
+      const count = el('b', String(rows.length), 'rf-day-count')
+      count.setAttribute('aria-hidden', 'true')
+      b.append(count)
+    }
     if (sameDay(date, new Date())) b.setAttribute('aria-current', 'date')
     b.setAttribute(
       'aria-label',
@@ -843,6 +856,7 @@ export function mountCalendar(root, options = {}) {
     cursor = new Date(),
     period = 'month',
     dialog
+  const isOpen = options.isOpen || openRecord
   function showDate(date, records) {
     dialog?.close()
     if(records.length && options.onDay) {options.onDay(shortDay(date),records);return}
@@ -865,7 +879,7 @@ export function mountCalendar(root, options = {}) {
   }
   function render() {
     const grouped = new Map()
-    for (const r of sortNew(rows.filter(inJournal))) {
+    for (const r of sortNew(rows.filter(row => isOpen(row) && (!row.openAt || row.seen)))) {
       const key = dateKey(new Date(r.time))
       if (!grouped.has(key)) grouped.set(key, [])
       grouped.get(key).push(r)
@@ -938,10 +952,7 @@ export function mountCalendar(root, options = {}) {
     const rangeRows = groups.flatMap((g) => g.items),
       high = Math.max(1, ...groups.map((g) => g.items.length))
     const chart = el('section', undefined, 'rf-chart')
-    chart.append(
-      el('h3', '记录的节奏'),
-      el('p', '柱高是记录数，颜色是这段时间最常出现的心情。', 'rf-muted'),
-    )
+    chart.append(el('h3', '心情趋势'))
     const bars = el('div', undefined, 'rf-bars')
     for (const group of groups) {
       const count = group.items.length,
@@ -967,7 +978,7 @@ export function mountCalendar(root, options = {}) {
       weekDays = week.filter((d) => grouped.has(dateKey(d))).length
     const report = el('section', undefined, 'rf-weekreport')
     report.append(
-      el('h3', '这一周的回声'),
+      el('h3', '本周回声'),
       el('small', `${shortDay(week[0])} — ${shortDay(week[6])}`),
     )
     if (weekRows.length) {

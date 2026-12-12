@@ -18,19 +18,6 @@
   background: #fffefb;
   box-shadow: 0 1px 4px #3a42301c;
 }
-.rf-due-badge {
-  display: inline-block;
-  margin-inline-start: .45em;
-  min-width: 1.5em;
-  padding: 0 .35em;
-  border-radius: 999px;
-  background: #a74950;
-  color: #fff;
-  font-size: .72em;
-  line-height: 1.5;
-  vertical-align: .12em;
-}
-.rf-due-badge[hidden] { display: none; }
 .rf-date {
   margin: 24px 0 8px;
   font-size: 15px;
@@ -716,3 +703,33 @@
     animation: none;
   }
 }
+
+.echo-tabs { width: fit-content; margin: 0 auto 16px; }
+.echo-due-count, .rf-day-count {
+  border-radius: 1em;
+  padding: 1px 5px;
+  font: 600 .7rem/1.35 system-ui, sans-serif;
+}
+.echo-due-count { background: #a23f45; color: white; margin-inline-start: 5px; }
+.echo-status, .echo-strip header {
+  display: flex; align-items: baseline; gap: 10px; justify-content: space-between;
+}
+.echo-status { padding-block: 8px; font-size: .9rem; }
+.echo-status strong { flex-shrink: 0; }
+.echo-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.echo-status button, .echo-strip header button {
+  padding: 4px 6px; color: var(--accent); background: transparent; border: 0;
+}
+.echo-strip { margin-top: 14px; border-top: 1px solid var(--line); }
+.echo-strip h4 { margin: 12px 0; }
+.rf-grid button { position: relative; }
+.rf-day-count { position: absolute; top: 0; right: 0; background: #e3e9dc; color: #344333; }
+
+.highlight-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.highlight-heading button { font:inherit; font-size:.8rem; color:var(--accent); background:transparent; border:0; padding:.5rem; }
+.deck.highlight-carousel { position:relative; scroll-snap-type:none; scrollbar-width:none; }
+.highlight-carousel::-webkit-scrollbar { display:none; }
+.highlight-carousel .highlight-card { flex-basis:84%; min-width:0; padding:20px; gap:12px; align-content:start; grid-template-rows:auto 1fr auto; }
+.highlight-card strong { font-size:1.12rem; line-height:1.4; overflow-wrap:anywhere; }
+.highlight-card .highlight-body { font-size:.96rem; line-height:1.65; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.highlight-card .highlight-face { font-size:2.5rem; line-height:1.12; }

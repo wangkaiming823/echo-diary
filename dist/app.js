@@ -1,4 +1,4 @@
-import {showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
+import {createHighlightHistory,showToday,extractedFields,faces,mountEchoStrip} from './journal.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
@@ -25,6 +25,7 @@ const labels = {
   profile: '我的',
   edit: '编辑记录',
 }
+let highlightHistory;
 let session,
   store,
   rows = [],
@@ -34,7 +35,6 @@ let session,
       : 'today'
 let panel,
   editing,
-  mode = page === 'echo' ? 'capsules' : 'feed',
   wake,
   fetchVersion = 0,
   toastTimer,
@@ -117,13 +117,6 @@ function detail(row, receipt=false) {
   refreshOpenCards = updated => {
     if (updated.id === row.id && !area.querySelector('textarea')) detail(updated, receipt)
   }
-  if(receipt) {
-    const {cards,title,related}=recommendations(row,rows)
-    if(related && cards.length) {
-      const deck=elem('div');deck.className='deck'
-      appendMemoryCards(deck,cards,detail);area.append(elem('h3',title),deck)
-    }
-  }
 }
 function renderCard(parent,row,onEdit) {
   const active=store,area=elem('article');area.className='entry'
@@ -146,6 +139,7 @@ function renderCard(parent,row,onEdit) {
     const save=button('保存修改',async()=>{
       const content=input.value.trim()
       if(!content&&!row.media?.length) return tell('请留下一句话再保存。')
+      if (content === row.content) { cancel.click(); return }
       save.disabled=cancel.disabled=true
       try {
         const previous = sourceForEdit(row)
@@ -169,6 +163,8 @@ function renderCard(parent,row,onEdit) {
       navigate('edit')
     }),
   )
+  const disposeStrip = mountEchoStrip(area, row, rows, detail, highlightHistory)
+  if (disposeStrip) disposers.push(disposeStrip)
 }
 // A background title update can advance the revision while the author is typing.
 function sourceForEdit(row) {
@@ -180,14 +176,7 @@ function enrichmentOptions(active) {
   if (active.cloud && session?.enrichEnabled && settings.enrich) {
     return { request: (content, signal) => api('ai/enrich', 'POST', {content}, signal) }
   }
-  if (active.cloud && session?.aiEnabled && settings.ai) {
-    return { suggestTitle: async (content, signal) =>
-      (await api('ai/summary', 'POST', {content}, signal)).summary }
-  }
-  if (settings.localAiLanguage) {
-    return { suggestTitle: (content, signal) => summarizeOnDevice(content, settings.localAiLanguage, signal) }
-  }
-  return {}
+  return { suggestTitle: aiHeadline(active) }
 }
 
 async function saveEntry(active, row, previous, persist, display) {
@@ -204,8 +193,8 @@ async function saveEntry(active, row, previous, persist, display) {
   fetchVersion++
   rows = [saved, ...rows.filter(item => item.id !== saved.id)].sort((a,b) => b.time-a.time)
   syncUI()
-  display(saved)
-  if (!canRefine || sealing || !openRecord(saved)) return
+  await display(saved)
+  if (store !== active || !canRefine || sealing || !openRecord(saved)) return
   // The author can already read the receipt or continue editing during inference.
   enrich(saved, options, fallback).then(async result => {
     if (result === fallback || store !== active) return
@@ -331,6 +320,7 @@ function applySession() {
       : signedOut
         ? null
         : new DiaryStore(localName, false)
+  highlightHistory = store && createHighlightHistory(scope(), localStorage)
 }
 function enterLocal(name) {
   localStorage.setItem('echo-mode', 'local')
@@ -538,11 +528,21 @@ function navigate(target) {
     return
   }
   const active = store
+  const summarize = aiHeadline(active)
+  const titles = new Map()
   const shared = {
+    titleFor(row) {
+      if (!summarize || !row.content || (row.fields && row.summary)) return
+      const previous = titles.get(row.id)
+      if (previous?.content === row.content) return previous.title
+      const title = summarize(row.content)
+      titles.set(row.id,{content:row.content,title})
+      return title
+    },
+    highlightHistory,
     rows,
     ...capsuleActions(active),
     onComposeCapsule: () => openComposer({ mode: 'capsule' }),
-    onModeChange: (next) => { mode = next },
     onCompose: ()=>navigate('add'),
     onDay: (title,records)=>{
       function showDay() {
@@ -565,7 +565,6 @@ function navigate(target) {
       }
       showDay()
     },
-    initialMode: mode,
     shareUrl: 'https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/',
   }
   if (target==='today') {
@@ -610,6 +609,13 @@ function navigate(target) {
     })
   else panel=editor(root,target,active)
 }
+function aiHeadline(active) {
+  const settings = prefs()
+  if (active.cloud && session?.aiEnabled && settings.ai)
+    return async (content, signal) => (await api('ai/summary','POST',{content},signal)).summary
+  if (settings.localAiLanguage)
+    return (content, signal) => summarizeOnDevice(content, settings.localAiLanguage, signal)
+}
 function editor(root,target,active,composerOptions = {}) {
     const record = target === 'edit' ? editing : null
     const externalAI = !!(store.cloud && session.aiEnabled && prefs().ai)
@@ -629,14 +635,15 @@ function editor(root,target,active,composerOptions = {}) {
               })
             ).text
         : undefined,
-      onSave: async (row) => {
+      onSave: async (row, hooks) => {
         const previous = record && sourceForEdit(record)
         const edited = previous && previous.content === row.content
           ? {...row, summary:previous.summary, fields:previous.fields, themes:previous.themes}
           : row
         await saveEntry(active, previous ? {...edited, revision:previous.revision} : edited, previous,
-          changes => active.save(changes, !!record), saved => {
-            mode = saved.openAt ? 'capsules' : 'feed'
+          changes => active.save(changes, !!record), async saved => {
+            await hooks?.celebrate?.()
+            if (store !== active) return
             if (target==='edit') navigate('calendar')
             if(openRecord(saved)) detail(saved,true)
             else {
