@@ -1,0 +1,213 @@
+/*
+ * 手机容器密度。最后加载，只收小尺寸，不改颜色和结构。
+ * 参照手机端常用规范（以 390px 宽为基准）：
+ *   页边距 16px · 正文跟随「外观」字号（标准 16px）· 辅助文字 11–14px · 页面大标题约 26px
+ *   卡片内边距 12–16px、卡片间距 8–12px、圆角 14–16px
+ *   底部标签栏约 56px + 安全区 · 可点区域不小于 36–44px
+ * 想整体回退，把 index.html 里引用本文件的那一行删掉即可。
+ */
+
+main {
+  padding: max(16px, env(safe-area-inset-top)) 16px 20px;
+}
+h1 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+h2 {
+  font-size: 1.12rem;
+}
+.app-head {
+  min-height: 44px;
+  margin-bottom: 4px;
+}
+button {
+  padding: 8px 14px;
+  border-radius: 14px;
+}
+.icon-button {
+  width: 40px;
+  height: 40px;
+}
+
+/* 底部标签栏 */
+.dock {
+  padding: 6px 4px max(8px, env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+}
+.dock button {
+  min-width: 48px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.dock b {
+  font-size: 21px;
+}
+.dock .plus {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  font-size: 1.6rem;
+}
+#toast {
+  bottom: 84px;
+}
+
+/* 通用卡片 */
+.card,
+.prompt,
+.entry {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 14px;
+}
+
+/* 今天页 */
+.today-buddy .buddy {
+  --bd-size: min(192px, 50vw);
+}
+.today-buddy .bd-bubble {
+  font-size: 0.85rem;
+}
+.today-page .almanac {
+  padding: 12px 14px;
+}
+.today-page .dateart strong {
+  font-size: 38px;
+}
+.today-page .almanac h2 {
+  font-size: 1.02rem;
+}
+.today-page .prompt h2 {
+  font-size: 1rem;
+}
+.today-page .prompt .primary {
+  padding: 7px 14px;
+  font-size: 0.93rem;
+}
+.today-page .suggestion {
+  padding: 12px 14px;
+}
+
+/* 回声、日历 */
+.rf-tabs {
+  margin: 10px 0 14px;
+  padding: 3px;
+}
+.rf-tabs button {
+  padding: 5px 12px;
+  font-size: 14px;
+}
+.rf-notice {
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.rf-range {
+  margin: 6px 0 10px;
+}
+.rf-range button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 18px;
+}
+.rf-range strong {
+  font-size: 15px;
+}
+.rf-grid {
+  gap: 4px 2px;
+}
+.rf-grid button {
+  font-size: 11px;
+}
+.rf-grid i {
+  width: 26px;
+  height: 26px;
+  font-size: 15px;
+}
+.rf-chart,
+.rf-weekreport {
+  margin: 14px 0;
+  padding: 14px;
+  border-radius: 16px;
+}
+.rf-chart h3,
+.rf-weekreport h3 {
+  font-size: 16px;
+}
+.rf-weekreport p {
+  font-size: 14px;
+}
+.rf-bars {
+  height: 160px;
+}
+.rf-feedcard {
+  padding: 14px 16px;
+  border-radius: 16px;
+}
+.rf-feedcard strong {
+  font-size: 16px;
+}
+
+/* 我的 */
+.profile-page {
+  gap: 8px;
+}
+.profile-page .pref {
+  border-radius: 14px;
+}
+.profile-page .profile-row {
+  min-height: 48px;
+  font-weight: 500;
+}
+.profile-row svg {
+  width: 19px;
+  height: 19px;
+}
+.profile-identity header {
+  gap: 12px;
+  padding: 16px 0;
+}
+.profile-avatar {
+  flex-basis: 48px;
+  height: 48px;
+}
+.profile-avatar svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* 记录浮层 */
+.voice-sheet > header {
+  min-height: 48px;
+  padding: 4px 16px;
+}
+.voice-sheet #mt {
+  font-size: 1.05rem;
+}
+.voice-sheet #mb {
+  padding-inline: 16px;
+}
+.compose-buddy {
+  min-height: 130px;
+}
+.compose-buddy .buddy {
+  --bd-size: 116px;
+}
+.rf-chart > small,
+.rf-weekreport > small {
+  display: block;
+  margin: 2px 0 12px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.profile-page .profile-row {
+  font-size: 0.94rem;
+}
+.profile-bio h2 {
+  font-size: 1.05rem;
+}
+.profile-bio p {
+  font-size: 13px;
+}
