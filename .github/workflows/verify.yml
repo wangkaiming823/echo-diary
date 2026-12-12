@@ -1,0 +1,20 @@
+name: Verify Echo Diary
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check JavaScript syntax
+        run: find dist server worker -name node_modules -prune -o -name '*.js' -type f -print0 | xargs -0 -r -n1 node --check
+      - name: Run API and frontend integration checks
+        run: npm --prefix server test
+      - name: Run hosted Worker integration checks
+        run: node --test worker/test/*.test.mjs
+      - name: Verify the deployable site bundle
+        run: node worker/build.mjs
