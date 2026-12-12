@@ -1,14 +1,17 @@
+import { mergeRecordPatch, normalizeMetadata, sameEnrichmentSource } from './enrichment.js'
+
 export const moods = ['平静', '开心', '期待', '难过', '紧张', '疲惫']
 export const openRecord = (row) =>
   row.locked === undefined
     ? !row.openAt || Date.now() >= row.openAt
     : !row.locked
 
-export async function api(path, method = 'GET', body) {
+export async function api(path, method = 'GET', body, signal) {
   const response = await fetch('/api/' + path, {
     method,
     cache: 'no-store',
     credentials: 'same-origin',
+    signal,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -79,6 +82,11 @@ async function pack(row) {
   )
   return { ...row, response: row.reply ?? row.response ?? '', media }
 }
+function checkedLocalRow(row) {
+  const metadata = normalizeMetadata(row.content ?? '', row.fields, row.themes)
+  if (!metadata) throw Error('日记整理字段格式无效')
+  return { ...row, ...metadata }
+}
 export class DiaryStore {
   constructor(name, cloud) {
     this.name = name
@@ -101,7 +109,8 @@ export class DiaryStore {
         (await api(path, existing ? 'PATCH' : 'POST', await pack(row))).record,
       )
     }
-    const local = { ...row, account: this.name }
+    if (existing) return this.patch(row, { ...row, account: this.name })
+    const local = checkedLocalRow({ ...row, account: this.name })
     await transaction('readwrite', (store) => store.put(local))
     return local
   }
@@ -115,18 +124,63 @@ export class DiaryStore {
           })
         ).record,
       )
-    let updated
+    const updated = await this.updateLocal(row.id, (current) => checkedLocalRow({
+      ...mergeRecordPatch(current, fields),
+      reply: fields.response ?? fields.reply ?? current.reply,
+    }))
+    if (!updated) throw Error('这条记录暂时无法修改。')
+    return updated
+  }
+  async updateLocal(id, change) {
+    let updated, failure
     await transaction('readwrite', (store) => {
-      const read = store.get(row.id)
+      const read = store.get(id)
       read.onsuccess = () => {
         const current = read.result
         if (!current || current.account !== this.name || !openRecord(current)) return
-        updated = { ...current, ...fields, reply: fields.response ?? current.reply }
-        store.put(updated)
+        try {
+          updated = change(current)
+          if (updated) store.put(updated)
+        } catch (error) {
+          failure = error
+        }
       }
     })
-    if (!updated) throw Error('这条记录暂时无法修改。')
-    return updated
+    if (failure) throw failure
+    return updated ?? null
+  }
+  async patchEnrichment(snapshot, { fields, themes, summary }, isCurrent = () => true) {
+    if (!openRecord(snapshot) || !isCurrent()) return null
+    const result = { fields, themes, summary }
+    if (!this.cloud)
+      return this.updateLocal(snapshot.id, (current) =>
+        isCurrent() && sameEnrichmentSource(current, snapshot)
+          ? checkedLocalRow({ ...current, ...result })
+          : null)
+
+    const path = 'records/' + encodeURIComponent(snapshot.id)
+    const ifSource = { time: snapshot.time, content: snapshot.content, summary: snapshot.summary }
+    let revision = snapshot.revision
+    // A reply or a read receipt may have advanced the revision while the model ran.
+    for (let attempt = 0; attempt < 2 && isCurrent(); attempt++) {
+      try {
+        return unpack((await api(path, 'PATCH', { ...result, revision, ifSource })).record)
+      } catch (error) {
+        if ([404, 423].includes(error.status)) return null
+        if (error.status !== 409) throw error
+        if (attempt > 0 || !isCurrent()) return null
+      }
+      let latest
+      try {
+        latest = (await api(path)).record
+      } catch (error) {
+        if (error.status === 404) return null
+        throw error
+      }
+      if (!openRecord(latest) || !sameEnrichmentSource(latest, snapshot)) return null
+      revision = latest.revision
+    }
+    return null
   }
   async remove(row) {
     if (this.cloud)
@@ -166,7 +220,7 @@ export class DiaryStore {
         throw Error('备份中的记录格式有误')
       if (known.has(row.id)) continue
       known.add(row.id)
-      const restored = unpack(row)
+      const restored = checkedLocalRow(unpack(row))
       delete restored.locked
       additions.push({ ...restored, account: this.name })
     }

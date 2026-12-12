@@ -6,16 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync } from 'node:crypto'
 import { createApp } from '../app.js'
+import { enrichDiary } from '../enrich.js'
 import { openStore, addRecord } from '../store.js'
 import { validateEndpoint, sendDue, pushConfig } from '../push.js'
 
-async function setup(t) {
+async function setup(t, provider) {
   const directory = await mkdtemp(join(tmpdir(), 'echo-diary-'))
   let now = Date.UTC(2026, 11, 12)
   const server = createApp({
     file: join(directory, 'db'),
     dist: new URL('../../dist', import.meta.url).pathname,
     env: {},
+    provider,
     clock: () => now,
   })
   server.listen(0, '127.0.0.1')
@@ -222,4 +224,51 @@ test('due push queue batches by device, marks success and forgets expired subscr
     ).length,
     65,
   )
+})
+
+test('the enrichment route calls one adapter and validates its result against the original text', async (t) => {
+  const content = '夜跑后，今天一点都不开心。'
+  const result = {
+    fields: [['当时的感受', ['今天一点都不开心。']]],
+    themes: ['跑步'],
+    summary: '今天一点都不开心',
+  }
+  let calls = 0
+  let response = result
+  const {call, account} = await setup(t, async (input, options) => {
+    calls++
+    assert.equal(input, content)
+    assert.ok(options.signal instanceof AbortSignal)
+    return response
+  })
+  assert.equal((await call('session')).body.enrichEnabled, true)
+  assert.equal((await call('ai/enrich', 'POST', {content})).status, 401)
+  const user = await account('writer')
+  assert.equal((await call('ai/enrich', 'POST', {content: ''}, user)).status, 400)
+  assert.equal(calls, 0)
+  const enriched = await call('ai/enrich', 'POST', {content}, user)
+  assert.equal(enriched.status, 200)
+  assert.deepEqual(enriched.body, result)
+  assert.equal(calls, 1)
+  response = {...result, fields: [['当时的感受', ['我很开心']]]}
+  assert.equal((await call('ai/enrich', 'POST', {content}, user)).status, 502)
+})
+
+test('the enrichment route is disabled until an adapter is supplied', async (t) => {
+  const {call, account} = await setup(t)
+  assert.equal((await call('session')).body.enrichEnabled, false)
+  const user = await account('writer')
+  assert.equal((await call('ai/enrich','POST',{content:'我的日记'},user)).status,503)
+})
+
+test('a hanging enrichment adapter is aborted after five seconds', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  let adapterSignal
+  const pending = enrichDiary({content:'一次夜跑'}, (_, {signal}) => {
+    adapterSignal = signal
+    return new Promise(() => {})
+  }, {})
+  t.mock.timers.tick(5000)
+  await assert.rejects(pending, {status:504})
+  assert.equal(adapterSignal.aborted, true)
 })

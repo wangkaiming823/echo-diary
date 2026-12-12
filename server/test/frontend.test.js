@@ -77,15 +77,31 @@ test('frontend store writes, searches, edits, exports and deletes against the sa
     index.search('蓝鲸').map((row) => row.id),
     ['now'],
   )
-  const changed = await store.patch(saved, {
+  const result = {
+    fields: [['记下的事', ['傍晚看到了蓝鲸']]],
+    themes: ['蓝鲸'],
+    summary: '看到了蓝鲸',
+  }
+  // A response edited while enrichment is pending must survive its writeback.
+  await store.patch(saved, { response: '我还记得' })
+  const enriched = await store.patchEnrichment(saved, result)
+  assert.equal(enriched.reply, '我还记得')
+  assert.deepEqual(enriched.fields, result.fields)
+  assert.deepEqual((await store.backup()).records[0].themes, result.themes)
+  const changed = await store.patch(enriched, {
     content: '傍晚看到了海豚',
     mood: 0,
   })
+  assert.equal(changed.fields, undefined)
+  assert.equal(changed.themes, undefined)
+  assert.equal(changed.summary, '')
+  assert.equal(await store.patchEnrichment(saved, result), null)
   index.rebuild(await store.list())
   assert.equal(index.search('蓝鲸').length, 0)
   assert.equal(index.search('海豚').length, 1)
   assert.equal((await store.backup()).records.length, 1)
   await store.remove(changed)
+  assert.equal(await store.patchEnrichment(saved, result), null)
   assert.deepEqual(
     (await store.list()).map((row) => row.id),
     ['future'],

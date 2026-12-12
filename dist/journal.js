@@ -1,4 +1,6 @@
 import {openRecord, moods} from './storage.js'
+import {localThemes, localTitle} from './enrichment.js'
+export {extractedFields} from './enrichment.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
 const day=t=>new Date(t).toLocaleDateString('sv-SE')
 const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node}
@@ -11,49 +13,13 @@ const suggestions = [
   ['换个角度看看','尝点新鲜','匆匆吃饭','找个靠窗的位置，认真吃一顿饭。'],
   ['给身体放个小假','伸个懒腰','久坐不动','等水烧开的间隙，轻轻活动一下肩膀。']
 ];
-const subjects = {
-  工作:['工作','项目','同事','开会','汇报','面试','上班','方案'],
-  学习:['学习','复习','论文','考试','课程','读书','答辩','学校'],
-  关系:['朋友','家人','爸爸','妈妈','同学','聚会','聊天','伴侣'],
-  运动:['运动','跑步','攀岩','剑道','散步','健身','游泳','训练'],
-  生活:['做饭','咖啡','晚餐','早餐','午餐','美食','烘焙','蛋糕'],
-  创作:['画画','写作','摄影','拍照','练琴','音乐','写歌'],
-  出行:['旅行','出游','公园','海边','爬山','露营']
-};
-function topics(content) {
-  const value = content.toLowerCase();
-  return Object.keys(subjects).filter(key => subjects[key].some(word => value.includes(word)));
-}
-function sentences(content) {
-  return (content.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || []).map(s => s.trim()).filter(Boolean);
-}
-const commonWords = new Set('今天 昨天 明天 时候 自己 一个 一下 一点 事情 感觉 觉得 真的 特别 非常 有点 还是 但是 因为 所以 然后 终于 可以 现在 这次 最近 我们 他们 大家 已经 好像 开心 平静 难过 紧张 疲惫 期待 高兴 喜欢 不过 一起 第一次 开始 结束 之后 之前 上午 下午 晚上 早上 打算 准备 希望 其实 这样 那个 这个 还有 有些 知道 看到 听到 让我 也是 起来 出去 一直 一件 可能 好多'.split(' '));
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-CN',{granularity:'word'}) : null;
-function relatedTerms(content) {
-  const terms = new Set(topics(content));
-  if (segmenter) {
-    for (const {segment,isWordLike} of segmenter.segment(content.toLowerCase())) {
-      if (isWordLike && segment.length >= 2 && !commonWords.has(segment) && !/^\d+$/.test(segment)) terms.add(segment);
-    }
-  }
-  return [...terms];
-}
-export function extractedFields(content) {
-  const clauses=sentences(content).flatMap(s=>s.split(/(?:(?<=[，,])|(?=接下来|明天打算|我打算|我觉得|我感觉|心里觉得))/u))
-    .map(s=>s.trim().replace(/[，,]$/,'')).filter(Boolean);
-  const groups=new Map([['记下的事',[]],['当时的感受',[]],['接下来的打算',[]]]);
-  for (const clause of clauses) {
-    const label=/^(?:我|我们)?(?:打算|计划|准备明天|接下来|明天(?:要|想|打算|准备)|下次(?:要|想|打算))/.test(clause)
-      ? '接下来的打算' : /^(?:我(?:真的|有点|很|挺)?(?:觉得|感觉|开心|高兴|难过|紧张|担心|累)|心里|感觉|有点(?:累|紧张|难过))/.test(clause)
-      ? '当时的感受' : '记下的事';
-    groups.get(label).push(clause);
-  }
-  return [...groups].filter(([,items])=>items.length);
-}
 function summarize(record) {
-  const first = sentences(record.content || '')[0];
-  if (!first) return record.media?.some(m=>m.type.startsWith('audio/')) ? '一段录音' : '留下的附件';
-  return first.length > 50 ? first.slice(0,49)+'…' : first;
+  return record.summary || localTitle(record.content || '') ||
+    (record.media?.some(m => m.type.startsWith('audio/')) ? '一段录音' : '留下的附件')
+}
+
+function recordThemes(record) {
+  return Array.isArray(record.themes) ? record.themes : localThemes(record.content || '')
 }
 export function showToday(root,rows,compose) {
   const $=id=>root.querySelector("#"+id);
@@ -86,8 +52,8 @@ export function recommendations(latest,rows) {
   let cards=randomHighlights(happy), title='过去的高光时刻';
   if (latest && latest.mood>=3) {title='那些让你开心过的小事';related=true}
   if (latest && [1,2].includes(latest.mood)) {
-    const terms=relatedTerms(latest.content || '');
-    const matches=previous.map(record=>({record, terms:relatedTerms(record.content || '')}));
+    const terms=recordThemes(latest);
+    const matches=previous.map(record=>({record, terms:recordThemes(record)}));
     const shared=terms.map(term=>({term,count:matches.filter(item=>item.terms.includes(term)).length})).filter(item=>item.count);
     if (shared.length) {
       related=true;

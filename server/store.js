@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, createHash } from 'node:crypto'
+import { mergeRecordPatch, normalizeMetadata, sameEnrichmentSource } from '../dist/enrichment.js'
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -81,7 +82,9 @@ function recordContent(input) {
     return { type, data, name: stringField(m.name ?? '', 256) }
   })
   check(content.trim() || normalized.length, '请写下内容或添加附件')
-  return { content, media: normalized, summary, response }
+  const metadata = normalizeMetadata(content, input.fields, input.themes)
+  check(metadata, '日记整理字段格式无效')
+  return { content, media: normalized, summary, response, ...metadata }
 }
 
 export const hashToken = (raw) => createHash('sha256').update(raw).digest('hex')
@@ -172,7 +175,9 @@ export function editRecord(db, owner, id, input, now) {
     '记录已在其他设备更新，请刷新后重试',
     409,
   )
-  const body = recordContent({ ...current, ...input })
+  if (input.ifSource !== undefined)
+    check(sameEnrichmentSource(current, input.ifSource), '日记内容已更新', 409)
+  const body = recordContent(mergeRecordPatch(current, input))
   const mood = moodValue(input.mood ?? current.mood)
   const seen = input.seen ?? current.seen
   check(typeof seen === 'boolean', '已读状态无效')

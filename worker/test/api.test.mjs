@@ -21,12 +21,12 @@ function createBucket() {
     },
   };
 }
-function setup() {
+function setup(provider) {
   const env={BUCKET:createBucket()};
   return async (path,method='GET',body,owner='a',extra={})=>{
     const headers={'Content-Type':'application/json',...extra};
     if(owner){headers['oai-authenticated-user-id']=owner;headers['oai-authenticated-user-email']=owner+'@example.test';}
-    return handleApi(new Request('https://echo.example/api/'+path,{method,headers,body:body?JSON.stringify(body):undefined}),env);
+    return handleApi(new Request('https://echo.example/api/'+path,{method,headers,body:body?JSON.stringify(body):undefined}),env,provider);
   };
 }
 
@@ -36,17 +36,19 @@ test('封存正文、摘要、语音和回应在到期前不返回，备份排�
   const time=originalNow();
   Date.now=()=>time;
   try {
-    const secret={id:'sealed',time,openAt:time+15000,content:'未来的记录',summary:'私密摘要',response:'秘密回应',media:[{type:'audio/webm',name:'秘密附件',data:'YQ=='}]};
+    const secret={id:'sealed',time,openAt:time+15000,content:'未来的记录',summary:'私密摘要',fields:[['记下的事',['未来的记录']]],themes:['写信'],response:'秘密回应',media:[{type:'audio/webm',name:'秘密附件',data:'YQ=='}]};
     const created=await (await call('records','POST',secret)).json();
     assert.equal(created.record.locked,true);
     const sealed=await (await call('records/sealed')).json();
-    for(const k of ['media','content','summary','response'])assert.equal(k in sealed.record,false);
+    for(const k of ['media','content','summary','response','fields','themes'])assert.equal(k in sealed.record,false);
     assert.equal((await call('records/sealed','PATCH',{revision:1,openAt:0})).status,423);
     assert.deepEqual((await (await call('backup')).json()).records,[]);
     assert.equal((await call('records/sealed','GET',undefined,'b')).status,404);
     Date.now=()=>time+16000;
     const opened=await (await call('records/sealed')).json();
     assert.equal(opened.record.content,secret.content);
+    assert.deepEqual(opened.record.fields,secret.fields);
+    assert.deepEqual(opened.record.themes,secret.themes);
     assert.equal(opened.record.media[0].data,'YQ==');
     const saved=await (await call('records/sealed','PATCH',{revision:1,response:'打开了'})).json();
     assert.equal(saved.record.response,'打开了'); assert.equal(saved.record.revision,2);
@@ -76,6 +78,20 @@ test('同一版本的两个设备并发更新不能覆盖彼此',async()=>{
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
 });
 
+test('更新正文清除过期整理，迟到的整理结果不能覆盖新内容',async()=>{
+  const call=setup();
+  const original={id:'run',content:'我去夜跑',fields:[['记下的事',['我去夜跑']]],themes:['跑步'],summary:'我去夜跑'};
+  const {record}=await (await call('records','POST',original)).json();
+  const {records}=await (await call('backup')).json();
+  assert.deepEqual(records[0].themes,['跑步']);
+  const {record:changed}=await (await call('records/run','PATCH',{revision:record.revision,content:'今天要答辩'})).json();
+  assert.equal(changed.fields,undefined);
+  assert.equal(changed.themes,undefined);
+  assert.equal(changed.summary,'');
+  const late=await call('records/run','PATCH',{revision:changed.revision,ifSource:record,summary:'我去夜跑'});
+  assert.equal(late.status,409);
+});
+
 test('否定、转折和摘要',()=>{
   assert.equal(analyzeMood('今天不开心'),3);
   assert.equal(analyzeMood('没有那么紧张'),0);
@@ -93,3 +109,18 @@ test('调度器可接收网关转发的零字节 POST，拒绝非空正文', asy
   const invalid = await handleApi(new Request(url,{method:'POST',body:'unexpected'}), {BUCKET:bucket});
   assert.equal(invalid.status, 400);
 });
+
+test('日记整理使用同源鉴权、共享模型适配器与返回格式', async () => {
+  const content = '今天夜跑。'
+  const result = {fields:[['记下的事',[content]]],themes:['跑步'],summary:'今天夜跑'}
+  const disabled = setup()
+  assert.equal((await disabled('ai/enrich','POST',{content})).status,503)
+  const call = setup(async input => {
+    assert.equal(input,content)
+    return result
+  })
+  assert.equal((await (await call('session')).json()).enrichEnabled,true)
+  assert.equal((await call('ai/enrich','POST',{content},null)).status,401)
+  assert.equal((await call('ai/enrich','POST',{content},'a',{Origin:'https://other.example'})).status,403)
+  assert.deepEqual(await (await call('ai/enrich','POST',{content})).json(),result)
+})

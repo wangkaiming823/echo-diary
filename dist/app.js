@@ -1,4 +1,6 @@
 import {showToday,extractedFields,faces,recommendations,appendMemoryCards} from './journal.js'
+import { localEnrichment } from './enrichment.js'
+import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText } from './compose.js'
 import { mountEcho, mountCalendar, openEchoCapsule } from './reflection.js'
@@ -34,10 +36,12 @@ let panel,
   wake,
   fetchVersion = 0,
   toastTimer,
+  refreshOpenCards,
   disposers = []
 let localName = localStorage.getItem('echo-account') || '访客'
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const index = new DiaryIndex()
+const refinedSnapshots = new WeakMap()
 const cloudScope = () => 'cloud/' + (session?.user?.id || session?.user?.name)
 const scope = () => (store?.cloud ? cloudScope() : 'device/' + localName)
 const prefKey = () => 'echo-pref-' + (store?.cloud ? cloudScope() : localName)
@@ -69,6 +73,7 @@ function problem(error) {
   tell(error?.message || '暂时无法完成，请重试')
 }
 function cleanDialog() {
+  refreshOpenCards = null
   for (const dispose of disposers) dispose()
   disposers = []
 }
@@ -105,6 +110,9 @@ function detail(row, receipt=false) {
   if (!openRecord(row)) return
   const area=modal(receipt?'刚记下的日记':'日记卡')
   renderCard(area,row,updated=>detail(updated,receipt))
+  refreshOpenCards = updated => {
+    if (updated.id === row.id && !area.querySelector('textarea')) detail(updated, receipt)
+  }
   if(receipt) {
     const {cards,title,related}=recommendations(row,rows)
     if(related && cards.length) {
@@ -116,10 +124,12 @@ function detail(row, receipt=false) {
 function renderCard(parent,row,onEdit) {
   const active=store,area=elem('article');area.className='entry'
   parent.append(area)
-  area.append(elem('small',new Date(row.time).toLocaleString()),elem('h3',faces[row.mood]+' '+moods[row.mood]))
+  area.append(elem('small',new Date(row.time).toLocaleString()+' · '+faces[row.mood]+' '+moods[row.mood]))
+  if (row.summary) area.append(elem('h3',row.summary))
+  if (row.themes?.length) area.append(elem('small',row.themes.map(theme=>'#'+theme).join('　')))
   const body=elem('div')
-  for(const [title,lines] of extractedFields(row.content||'')) {
-    body.append(elem('small',title),elem('p',lines.slice(0,3).join('；')))
+  for(const [title,lines] of row.fields ?? extractedFields(row.content||'')) {
+    body.append(elem('small',title),elem('p',lines.join('\n')))
   }
   if(!row.content && row.media?.some(f=>f.type.startsWith('audio/'))) body.append(elem('p','本条仅有原声，可收听或补充文字。'))
   const edit=button(row.content?'修改文本':'补充文字',editText)
@@ -134,10 +144,10 @@ function renderCard(parent,row,onEdit) {
       if(!content&&!row.media?.length) return tell('请留下一句话再保存。')
       save.disabled=cancel.disabled=true
       try {
-        const updated=await active.patch(row,{content,summary:summarizeText(content)})
-        if(active!==store) return
-        rows=rows.map(item=>item.id===updated.id?updated:item);syncUI()
-        if(form.isConnected && el('modal').open) onEdit(updated)
+        const previous = sourceForEdit(row)
+        await saveEntry(active, {content}, previous,
+          changes => active.patch(previous, changes),
+          updated => { if(form.isConnected && el('modal').open) onEdit(updated) })
       } finally {save.disabled=cancel.disabled=false}
     })
     edit.hidden=true;form.append(input,save,cancel);edit.after(form);input.focus()
@@ -162,11 +172,61 @@ function renderCard(parent,row,onEdit) {
   }
   area.append(
     button('编辑记录', () => {
-      editing = row
+      editing = sourceForEdit(row)
       el('modal').close()
       navigate('edit')
     }),
   )
+}
+// A background title update can advance the revision while the author is typing.
+function sourceForEdit(row) {
+  return refinedSnapshots.get(row) || row
+}
+
+function enrichmentOptions(active) {
+  const settings = prefs()
+  if (active.cloud && session?.enrichEnabled && settings.enrich) {
+    return { request: (content, signal) => api('ai/enrich', 'POST', {content}, signal) }
+  }
+  if (active.cloud && session?.aiEnabled && settings.ai) {
+    return { suggestTitle: async (content, signal) =>
+      (await api('ai/summary', 'POST', {content}, signal)).summary }
+  }
+  if (settings.localAiLanguage) {
+    return { suggestTitle: (content, signal) => summarizeOnDevice(content, settings.localAiLanguage, signal) }
+  }
+  return {}
+}
+
+async function saveEntry(active, row, previous, persist, display) {
+  const changed = row.content !== previous?.content || !previous?.fields
+  const fallback = changed ? localEnrichment(row.content || '') : null
+  const options = enrichmentOptions(active)
+  const canRefine = !!(fallback && row.content && (options.request || options.suggestTitle))
+  // Sealed records cannot be patched or read until their opening date.
+  const sealing = (row.openAt ?? previous?.openAt) > Date.now()
+  const metadata = canRefine && sealing ? await enrich(row, options, fallback) : fallback
+  if (store !== active) throw Error('账号已切换，请重新保存')
+  const saved = await persist({...row, ...metadata})
+  if (store !== active) return
+  fetchVersion++
+  rows = [saved, ...rows.filter(item => item.id !== saved.id)].sort((a,b) => b.time-a.time)
+  syncUI()
+  display(saved)
+  if (!canRefine || sealing || !openRecord(saved)) return
+  // The author can already read the receipt or continue editing during inference.
+  enrich(saved, options, fallback).then(async result => {
+    if (result === fallback || store !== active) return
+    const updated = await active.patchEnrichment(saved, result, () => store === active)
+    if (!updated || store !== active) return
+    if (!active.cloud || updated.revision === saved.revision + 1) refinedSnapshots.set(saved, updated)
+    const current = rows.find(item => item.id === updated.id)
+    if (!current || current.content !== saved.content || current.revision > updated.revision) return
+    fetchVersion++
+    rows = rows.map(item => item.id === updated.id ? updated : item)
+    syncUI()
+    if (el('modal').open) refreshOpenCards?.(updated)
+  }).catch(() => { /* The saved record retains its local fields. */ })
 }
 function capsuleActions(active) {
   async function patch(row, changes) {
@@ -470,6 +530,9 @@ function navigate(target, startSealed = false) {
     onDay: (title,records)=>{
       function showDay() {
         const area=modal(title)
+        refreshOpenCards = updated => {
+          if (records.some(item=>item.id===updated.id) && !area.querySelector('textarea')) showDay()
+        }
         for(const original of records) {
           const row=rows.find(r=>r.id===original.id)
           if (!row || !openRecord(row)) continue
@@ -544,26 +607,21 @@ function editor(root,target,active,startSealed = false) {
               })
             ).text
         : undefined,
-      smartSummary: externalAI
-        ? async (content) =>
-            (await api('ai/summary', 'POST', { content })).summary
-        : prefs().localAiLanguage
-          ? (content) => summarizeOnDevice(content, prefs().localAiLanguage)
-          : undefined,
       onSave: async (row) => {
-        const saved = await active.save(row, !!record)
-        if (store !== active) return
-        rows = [saved, ...rows.filter((r) => r.id !== saved.id)].sort(
-          (a, b) => b.time - a.time,
-        )
-        mode = saved.openAt ? 'capsules' : 'feed'
-        if (target==='edit') navigate('calendar')
-        syncUI()
-        if(openRecord(saved)) detail(saved,true)
-        else {el('modal').close();tell('胶囊已封存，到期后可以打开。')}
+        const previous = record && sourceForEdit(record)
+        const edited = previous && previous.content === row.content
+          ? {...row, summary:previous.summary, fields:previous.fields, themes:previous.themes}
+          : row
+        await saveEntry(active, previous ? {...edited, revision:previous.revision} : edited, previous,
+          changes => active.save(changes, !!record), saved => {
+            mode = saved.openAt ? 'capsules' : 'feed'
+            if (target==='edit') navigate('calendar')
+            if(openRecord(saved)) detail(saved,true)
+            else {el('modal').close();tell('胶囊已封存，到期后可以打开。')}
+          })
       },
       onDelete: async () => {
-        await active.remove(record)
+        await active.remove(sourceForEdit(record))
         rows = rows.filter((r) => r.id !== record.id)
         navigate('echo')
         syncUI()
@@ -585,7 +643,7 @@ el('search').onclick = () => {
     if (!found.length && input.value.trim())
       results.append(elem('p', '没有找到已打开的记录'))
     for (const row of found) {
-      const b = button(summarizeText(row.content), () => openDiary(row))
+      const b = button(row.summary || summarizeText(row.content), () => openDiary(row))
       b.className = 'result'
       results.append(b)
     }

@@ -11,7 +11,7 @@ const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
   'journal.js','index.html','styles.css','app.js','compose.css','compose.js','plush-rabbit.png',
-  'reflection.js','reflection.css','profile.js','storage.js','local-ai.js','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
+  'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
 const optional = new Set(['sw.js']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
@@ -37,7 +37,18 @@ for(const name of staticFiles.sort()) {
   assets['/'+name]={type:mimes[extname(name)],data:bytes.toString(binary?'base64':'utf8'),binary,etag};
 }
 const push=await readFile(join(project,'worker','push.js'),'utf8');
-const api=(await readFile(join(project,'worker','api.js'),'utf8')).replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push);
+// The host loads a single Worker module. Inline the same contract used by the browser and Node.
+const enrichment = await readFile(join(dist,'enrichment.js'),'utf8');
+const sharedContract = `const {normalizeEnrichment, mergeRecordPatch, normalizeMetadata, sameEnrichmentSource} = (() => {
+${enrichment.replace(/^export /gm,'')}
+return {normalizeEnrichment, mergeRecordPatch, normalizeMetadata, sameEnrichmentSource};
+})();`;
+const enrich = (await readFile(join(project,'server','enrich.js'),'utf8'))
+  .replace(/^import .* from '\.\.\/dist\/enrichment\.js';?$/m,()=>sharedContract);
+const api=(await readFile(join(project,'worker','api.js'),'utf8'))
+  .replace(/^import .* from '\.\.\/dist\/enrichment\.js';?$/m,'')
+  .replace("import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';",()=>enrich)
+  .replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push);
 const runtime=await readFile(join(project,'worker','entry.js'),'utf8');
 const code=runtime.replace("import {handleApi} from './api.js';",()=>api)
   .replace("import {assets} from './generated-assets.js';",()=>`const assets = ${JSON.stringify(assets)};`);
