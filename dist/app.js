@@ -1,4 +1,5 @@
-import {createHighlightHistory,showToday,extractedFields,faces,mountEchoStrip} from './journal.js'
+import {createHighlightHistory,showToday,extractedFields,mountEchoStrip} from './journal.js'
+import { mountBuddy } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
@@ -52,8 +53,9 @@ function prefs() {
     return {}
   }
 }
-function elem(tag, value) {
+function elem(tag, value, className) {
   const node = document.createElement(tag)
+  if (className) node.className = className
   if (value !== undefined) node.textContent = value
   return node
 }
@@ -73,6 +75,7 @@ function problem(error) {
   tell(error?.message || '暂时无法完成，请重试')
 }
 function cleanDialog() {
+  el('modal').classList.remove('receipt-dialog')
   refreshOpenCards = null
   for (const dispose of disposers) dispose()
   disposers = []
@@ -109,48 +112,80 @@ function appearance() {
 function detail(row, receipt=false) {
   if (!openRecord(row)) return
   const area=modal(receipt?'刚记下的日记':'日记卡')
+  el('modal').classList.add('receipt-dialog')
   renderCard(area,row,updated=>detail(updated,receipt))
   refreshOpenCards = updated => {
     if (updated.id === row.id && !area.querySelector('textarea')) detail(updated, receipt)
   }
 }
-function renderCard(parent,row,onEdit) {
-  const active=store,area=elem('article');area.className='entry'
+function noteDateline(row) {
+  const header = elem('header', undefined, 'note-dateline')
+  const date = new Date(row.time)
+  const time = elem('time', undefined, 'note-date')
+  if (Number.isFinite(date.getTime())) time.dateTime = date.toISOString()
+  const meta = elem('span', undefined, 'note-date-meta')
+  meta.append(
+    elem('span', date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' })),
+    elem('span', date.toLocaleDateString('zh-CN', { weekday: 'long' }) + ' · ' +
+      date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })),
+  )
+  time.append(elem('strong', String(date.getDate()).padStart(2, '0'), 'note-day'), meta)
+
+  const stamp = elem('div', undefined, 'note-stamp')
+  const cloud = elem('span', undefined, 'note-cloud')
+  cloud.setAttribute('aria-hidden', 'true')
+  const buddy = mountBuddy(cloud)
+  buddy.setMood(row.mood)
+  disposers.push(buddy.destroy)
+  stamp.append(cloud, elem('span', moods[row.mood], 'note-mood'))
+  header.append(time, stamp)
+  return header
+}
+
+function noteBody(row) {
+  const content = row.content || ''
+  const body = elem('div', undefined, 'note-content')
+  const fields = row.fields ?? extractedFields(content)
+  if (!content) return body
+
+  const quotes = fields.flatMap(([, lines]) => lines)
+  const wording = text => text.replace(/[\s。！？!?；;，,、.]/gu, '')
+  if (!fields.length || (fields.length === 1 && wording(quotes.join('')) === wording(content))) {
+    // A short entry is the note itself. Keep its spacing and punctuation intact.
+    if (fields.length && fields[0][0] !== '记下的事')
+      body.append(elem('h4', fields[0][0], 'note-section-label'))
+    const concise = Array.from(content).length <= 48 && !content.includes('\n')
+    body.append(elem('p', content, concise ? 'note-lead' : 'note-text'))
+    return body
+  }
+
+  const comparable = text => text.trim().replace(/[。！？!?；;，,、.]+$/u, '').trim()
+  if (row.summary && !quotes.some(line => comparable(line) === comparable(row.summary)))
+    body.append(elem('h3', row.summary, 'note-title'))
+
+  const groups = elem('div', undefined, 'note-fields')
+  for (const [label, lines] of fields) {
+    const section = elem('section', undefined, 'note-field')
+    section.append(elem('h4', label), elem('p', lines.join('\n')))
+    groups.append(section)
+  }
+  body.append(groups)
+  return body
+}
+
+function renderCard(parent, row, onEdit) {
+  const active = store
+  const area = elem('article', undefined, 'diary-note')
   parent.append(area)
-  area.append(elem('small',new Date(row.time).toLocaleString()+' · '+faces[row.mood]+' '+moods[row.mood]))
-  if (row.summary) area.append(elem('h3',row.summary))
-  if (row.themes?.length) area.append(elem('small',row.themes.map(theme=>'#'+theme).join('　')))
-  const body=elem('div')
-  for(const [title,lines] of row.fields ?? extractedFields(row.content||'')) {
-    body.append(elem('small',title),elem('p',lines.join('\n')))
+  const body = noteBody(row)
+  area.append(noteDateline(row), body)
+
+  if (row.themes?.length) {
+    const tags = elem('ul', undefined, 'note-themes')
+    tags.setAttribute('aria-label', '主题')
+    for (const theme of row.themes) tags.append(elem('li', '#' + theme))
+    area.append(tags)
   }
-  if(!row.content && row.media?.some(f=>f.type.startsWith('audio/'))) body.append(elem('p','本条仅有原声，可收听或补充文字。'))
-  const edit=button(row.content?'修改文本':'补充文字',editText)
-  body.onclick=editText
-  function editText() {
-    if(area.querySelector('textarea')) return
-    const form=elem('section'),input=elem('textarea')
-    input.setAttribute('aria-label','编辑日记原文');input.value=row.content||''
-    const cancel=button('取消',()=>{form.remove();edit.hidden=false;edit.focus()})
-    const save=button('保存修改',async()=>{
-      const content=input.value.trim()
-      if(!content&&!row.media?.length) return tell('请留下一句话再保存。')
-      if (content === row.content) { cancel.click(); return }
-      save.disabled=cancel.disabled=true
-      try {
-        const previous = sourceForEdit(row)
-        await saveEntry(active, {content}, previous,
-          changes => active.patch(previous, changes),
-          updated => { if(form.isConnected && el('modal').open) onEdit(updated) })
-      } finally {save.disabled=cancel.disabled=false}
-    })
-    edit.hidden=true;form.append(input,save,cancel);edit.after(form);input.focus()
-  }
-  area.append(body)
-  if(row.content) {
-    const original=elem('details');original.append(elem('summary','完整原文'),elem('p',row.content));area.append(original)
-  }
-  area.append(edit)
   for (const file of row.media || []) {
     if (!file.blob) continue
     const kind = file.type.split('/')[0]
@@ -164,13 +199,60 @@ function renderCard(parent,row,onEdit) {
     area.append(node)
     disposers.push(() => URL.revokeObjectURL(url))
   }
-  area.append(
-    button('编辑记录', () => {
-      editing = sourceForEdit(row)
-      el('modal').close()
-      navigate('edit')
-    }),
-  )
+  if (body.querySelector('.note-fields')) {
+    const original = elem('details', undefined, 'note-original')
+    original.append(elem('summary', '查看完整原文'), elem('p', row.content))
+    area.append(original)
+  }
+
+  const actions = elem('footer', undefined, 'note-actions')
+  const edit = button(row.content ? '编辑原文' : '补写文字', editText)
+  edit.className = 'note-edit'
+  const settings = button('心情与附件', () => {
+    editing = sourceForEdit(row)
+    el('modal').close()
+    navigate('edit')
+  })
+  settings.className = 'note-settings'
+  actions.append(edit, settings)
+  area.append(actions)
+  body.onclick = () => {
+    if (window.getSelection()?.isCollapsed !== false) editText()
+  }
+
+  function editText() {
+    if (area.querySelector('textarea')) return
+    const form = elem('section', undefined, 'note-editor')
+    const input = elem('textarea')
+    input.setAttribute('aria-label', '编辑日记原文')
+    input.rows = 4
+    input.value = row.content || ''
+    const cancel = button('取消', () => {
+      form.remove()
+      body.hidden = false
+      actions.hidden = false
+      edit.focus()
+    })
+    const save = button('保存修改', async () => {
+      const content = input.value.trim()
+      if (!content && !row.media?.length) return tell('请留下一句话再保存。')
+      if (content === row.content) { cancel.click(); return }
+      save.disabled = cancel.disabled = true
+      try {
+        const previous = sourceForEdit(row)
+        await saveEntry(active, {content}, previous,
+          changes => active.patch(previous, changes),
+          updated => { if (form.isConnected && el('modal').open) onEdit(updated) })
+      } finally { save.disabled = cancel.disabled = false }
+    })
+    const controls = elem('div', undefined, 'note-editor-actions')
+    controls.append(save, cancel)
+    form.append(input, controls)
+    body.after(form)
+    body.hidden = true
+    actions.hidden = true
+    input.focus()
+  }
   const disposeStrip = mountEchoStrip(area, row, rows, detail, highlightHistory)
   if (disposeStrip) disposers.push(disposeStrip)
 }
