@@ -458,7 +458,17 @@ function navigate(target, startSealed = false) {
     return
   }
   const active = store
+  const summarize = aiHeadline()
+  const titles = new Map()
   const shared = {
+    titleFor(row) {
+      if (!summarize || !row.content) return
+      const previous = titles.get(row.id)
+      if (previous?.content === row.content) return previous.title
+      const title = summarize(row.content)
+      titles.set(row.id,{content:row.content,title})
+      return title
+    },
     highlightHistory,
     rows,
     ...capsuleActions(active),
@@ -521,6 +531,13 @@ function navigate(target, startSealed = false) {
     })
   else panel=editor(root,target,active)
 }
+function aiHeadline() {
+  const settings = prefs()
+  if (store.cloud && session?.aiEnabled && settings.ai)
+    return async content => (await api('ai/summary','POST',{content})).summary
+  if (settings.localAiLanguage)
+    return content => summarizeOnDevice(content, settings.localAiLanguage)
+}
 function editor(root,target,active,startSealed = false) {
     const record = target === 'edit' ? editing : null
     const externalAI = !!(store.cloud && session.aiEnabled && prefs().ai)
@@ -540,12 +557,7 @@ function editor(root,target,active,startSealed = false) {
               })
             ).text
         : undefined,
-      smartSummary: externalAI
-        ? async (content) =>
-            (await api('ai/summary', 'POST', { content })).summary
-        : prefs().localAiLanguage
-          ? (content) => summarizeOnDevice(content, prefs().localAiLanguage)
-          : undefined,
+      smartSummary: aiHeadline(),
       onSave: async (row, hooks) => {
         const saved = await active.save(row, !!record)
         if (store !== active) return

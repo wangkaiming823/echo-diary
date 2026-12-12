@@ -650,3 +650,12 @@
 .echo-strip h4 { margin: 12px 0; }
 .rf-grid button { position: relative; }
 .rf-day-count { position: absolute; top: 0; right: 0; background: #e3e9dc; color: #344333; }
+
+.highlight-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.highlight-heading button { font:inherit; font-size:.8rem; color:var(--accent); background:transparent; border:0; padding:.5rem; }
+.deck.highlight-carousel { position:relative; scroll-snap-type:none; scrollbar-width:none; }
+.highlight-carousel::-webkit-scrollbar { display:none; }
+.highlight-carousel .highlight-card { flex-basis:84%; min-width:0; padding:20px; gap:12px; align-content:start; grid-template-rows:auto 1fr auto; }
+.highlight-card strong { font-size:1.12rem; line-height:1.4; overflow-wrap:anywhere; }
+.highlight-card .highlight-body { font-size:.96rem; line-height:1.65; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.highlight-card .highlight-face { font-size:2.5rem; line-height:1.12; }

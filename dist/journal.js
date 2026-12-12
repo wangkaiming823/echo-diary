@@ -103,11 +103,11 @@ export function createHighlightHistory(account, storage, random = Math.random) {
     ranks = new Map();
   }
   return {
-    sort(cards, now) {
+    sort(cards, now, compare = () => 0) {
       prepare(now);
       for (const {id} of cards) if (!ranks.has(id)) ranks.set(id, random());
       return cards.slice().sort((a,b) =>
-        Number(previous.has(a.id)) - Number(previous.has(b.id)) || ranks.get(a.id) - ranks.get(b.id));
+        Number(previous.has(a.id)) - Number(previous.has(b.id)) || compare(a,b) || ranks.get(a.id) - ranks.get(b.id));
     },
     shown(ids, now = Date.now()) {
       prepare(now);
@@ -129,7 +129,14 @@ function recordThemes(row) {
   if (/跑步|夜跑|晨跑|跑(?:了|完)?[零一二两三四五六七八九十百点\d.]+公里/.test(content)) terms.unshift('跑步');
   return [...new Set(terms)];
 }
-export function recommendations(latest, rows, history, now = Date.now()) {
+function highlightScore(record) {
+  const richness = Math.min(Array.from(record.content || '').length, 300);
+  const moodWeight = [20, 40, 35, 10, 10, 10][record.mood] || 0;
+  return richness + moodWeight;
+}
+const byHighlight = (a, b) => highlightScore(b) - highlightScore(a) || String(a.id).localeCompare(String(b.id));
+
+export function recommendations(latest, rows, history, now = Date.now(), carousel = false) {
   const today = day(now);
   const cutoff = latest && day(latest.time) < today ? day(latest.time) : today;
   const previous = rows.filter(r => eligible(r) && day(r.time) < cutoff).sort((a,b) => b.time-a.time);
@@ -140,16 +147,16 @@ export function recommendations(latest, rows, history, now = Date.now()) {
     })).sort((a,b) => b.rows.length - a.rows.length);
     const match = matches[0];
     if (match?.rows.length) return {
-      theme: match.theme, cards: match.rows.slice(0,5).reverse(), title: '一路走来的「'+match.theme+'」', related: true,
+      theme: match.theme, cards: carousel ? match.rows.sort(byHighlight).slice(0,5) : match.rows.slice(0,5).reverse(), title: '一路走来的「'+match.theme+'」', related: true,
     };
   }
   const positive = previous.filter(r => [0,1,2].includes(r.mood));
   const anniversary = positive.find(r => day(r.time).slice(5) === today.slice(5));
-  const others = positive.filter(r => r !== anniversary);
-  const ranked = history ? history.sort(others, now) : others;
+  const others = carousel ? positive : positive.filter(r => r !== anniversary);
+  const ranked = history ? history.sort(others, now, carousel ? byHighlight : undefined) : carousel ? others.sort(byHighlight) : others;
   const comfort = latest?.mood >= 3;
   return {
-    cards: (anniversary ? [anniversary,...ranked] : ranked).slice(0,6),
+    cards: (!carousel && anniversary ? [anniversary,...ranked] : ranked).slice(0,6),
     anniversary, title: comfort ? '那些还不错的日子' : '过去的高光时刻',
     related: comfort && positive.length > 0,
   };
@@ -194,7 +201,7 @@ export function mountEchoStrip(parent, row, rows, detail, history) {
   return dispose;
 }
 
-export function highlights(area,rows,compose,detail,history) {
+export function highlights(area,rows,compose,detail,history,titleFor) {
   const latest=rows.filter(r=>eligible(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
   const prompt = text('div', '');
   prompt.className = 'echo-status';
@@ -205,9 +212,85 @@ export function highlights(area,rows,compose,detail,history) {
     button.onclick = compose;
     prompt.append(text('span', '先说说今天的心情'), button);
   }
-  const result=recommendations(latest,rows,history),deck=text('div','');deck.className='deck';
-  const dispose=appendMemoryCards(deck,result,detail,history);
-  if(!result.cards.length) deck.append(text('p','好的时刻记下来，往后就能在这里重温。'));
-  area.replaceChildren(prompt,text('h2',result.title),deck);
-  return dispose;
+  const result = recommendations(latest,rows,history,Date.now(),true);
+  const heading = text('div','');
+  heading.className = 'highlight-heading';
+  heading.append(text('h2',result.title));
+  const deck = text('div','');
+  deck.className = 'deck highlight-carousel';
+  area.replaceChildren(prompt,heading,deck);
+  if (!result.cards.length) {
+    deck.append(text('p','好的时刻记下来，往后就能在这里重温。'));
+    return () => {};
+  }
+  return mountCarousel(deck, heading, result.cards, detail, history, titleFor);
+}
+
+function mountCarousel(deck, heading, records, detail, history, titleFor) {
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries.filter(e => e.isIntersecting && e.intersectionRatio >= 0.5);
+    if (visible.length) history.shown(visible.map(e => e.target.dataset.id));
+    for (const entry of visible) observer.unobserve(entry.target);
+  }, {threshold: 0.5});
+  const cards = records.map(record => {
+    const card = text('button','');
+    card.className = 'memory highlight-card';
+    card.dataset.id = record.id;
+    const title = text('strong',record.summary || summarize(record));
+    const body = text('span',record.content || '点开查看这条影音日记');
+    body.className = 'highlight-body';
+    const face = text('span',faces[record.mood]);
+    face.className = 'highlight-face';
+    face.setAttribute('aria-label',moods[record.mood]);
+    card.append(title,body,face);
+    card.onclick = () => detail(record);
+    deck.append(card);
+    observer.observe(card);
+    return {card,title,record};
+  });
+  const copies = [];
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame = 0, last = 0, carry = 0, paused = motion.matches, touchedUntil = 0;
+  if (cards.length > 1) {
+    for (const {card,record} of cards) {
+      const copy = card.cloneNode(true);
+      copy.tabIndex = -1;
+      copy.setAttribute('aria-hidden','true');
+      copy.onclick = () => detail(record);
+      deck.append(copy); copies.push(copy); observer.observe(copy);
+    }
+    const control = text('button','');
+    const label = () => {
+      control.textContent = paused ? '播放' : '暂停';
+      control.setAttribute('aria-label',control.textContent+'高光轮播');
+    };
+    control.onclick = () => { paused = !paused; label(); };
+    label(); heading.append(control);
+    deck.onpointerdown = deck.onwheel = () => { touchedUntil = performance.now() + 4000; };
+    function tick(now) {
+      const delta = Math.min(now - (last || now), 80);
+      last = now;
+      if (!paused && now > touchedUntil && !document.hidden && !document.querySelector('dialog[open]') &&
+          !deck.matches(':hover, :focus-within')) {
+        carry += delta * 0.016;
+        const step = Math.floor(carry);
+        if (step) {
+          carry -= step;
+          const span = copies[0].offsetLeft - cards[0].card.offsetLeft;
+          if (span > 0) deck.scrollLeft = (deck.scrollLeft + step) % span;
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  for (const [index,{title,record}] of cards.entries()) {
+    titleFor?.(record)?.then(value => {
+      if (!value || !title.isConnected) return;
+      title.textContent = value;
+      const copyTitle = copies[index]?.querySelector('strong');
+      if (copyTitle) copyTitle.textContent = value;
+    }).catch(() => {});
+  }
+  return () => { observer.disconnect(); cancelAnimationFrame(frame); };
 }
