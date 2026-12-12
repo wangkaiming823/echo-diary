@@ -715,7 +715,7 @@ export function mountEcho(root, options = {}) {
   const area = el('section')
   const feed = action('高光', () => select('feed'))
   const capsules = action('胶囊', () => select('capsules'))
-  const badge = el('em', '', 'echo-due-count')
+  const badge = el('em', '', 'echo-pending-count')
   capsules.append(badge)
   badge.setAttribute('aria-hidden', 'true')
   tabs.append(feed, capsules)
@@ -759,9 +759,10 @@ export function mountEcho(root, options = {}) {
         open.focus()
       }
     }
-    badge.textContent = String(count)
-    badge.hidden = !count
-    capsules.setAttribute('aria-label', count ? '胶囊，'+count+' 颗到期未拆' : '胶囊')
+    const pending = rows.filter(row => row.openAt && !isOpen(row)).length
+    badge.textContent = pending > 999 ? '999+' : String(pending)
+    badge.hidden = !pending
+    capsules.setAttribute('aria-label', pending ? `胶囊，${pending} 颗未到期` : '胶囊')
     if (mode !== next) {
       panel?.destroy()
       area.replaceChildren()
