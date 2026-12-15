@@ -1,4 +1,4 @@
-import {createHighlightHistory,showToday,extractedFields} from './journal.js'
+import {createHighlightHistory,nextDayPlan,showToday,extractedFields} from './journal.js'
 import { mountBuddy } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
@@ -47,6 +47,13 @@ const refinedSnapshots = new WeakMap()
 const cloudScope = () => 'cloud/' + (session?.user?.id || session?.user?.name)
 const scope = () => (store?.cloud ? cloudScope() : 'device/' + localName)
 const prefKey = () => 'echo-pref-' + (store?.cloud ? cloudScope() : localName)
+function prefsForPlan(key, id) {
+  try {
+    const state = JSON.parse(localStorage.getItem(key))
+    if (state?.id === id && state) return state
+  } catch {}
+  return {}
+}
 function prefs() {
   try {
     return JSON.parse(localStorage.getItem(prefKey()) || '{}')
@@ -181,6 +188,9 @@ function renderCard(parent, row, onEdit) {
   parent.append(area)
   const body = noteBody(row)
   area.append(noteDateline(row), body)
+  const sourceId = localStorage.getItem('echo-origin/' + scope() + '/' + row.id)
+  const source = sourceId && rows.find(item => item.id === sourceId && !item.openAt && inJournal(item))
+  if (source) area.append(button('回看前一天的日记', () => detail(source)))
 
   if (row.themes?.length) {
     const tags = elem('ul', undefined, 'note-themes')
@@ -564,16 +574,18 @@ async function notifications(enable) {
   } else tell('页面打开时会提醒胶囊到期')
   return true
 }
-function openComposer({ mode = 'diary' } = {}) {
-  const title = (mode) => mode === 'capsule' ? '写给未来的自己' : '记一条心情'
+function openComposer({ mode = 'diary', followUp } = {}) {
+  const title = (mode) => mode === 'capsule' ? '写给未来的自己' : followUp ? '告诉小云朵' : '记一条心情'
   const area = modal(title(mode))
   el('modal').classList.add('voice-sheet')
   const composer = editor(area, 'add', store, {
+    followUp,
     startSealed: mode === 'capsule',
     onModeChange(next) {
       el('mt').textContent = title(next)
     },
   })
+  if (followUp) area.prepend(elem('p', followUp.question, 'follow-context'))
   area.scrollTop = 0
   disposers.push(() => {
     composer.destroy()
@@ -642,8 +654,32 @@ function navigate(target) {
     },
   }
   if (target==='today') {
-    const update=(data)=>showToday(root,data,()=>navigate('add'))
-    update(rows);panel={update}
+    let dispose, timer
+    function update(data) {
+      dispose?.()
+      clearTimeout(timer)
+      const now = new Date()
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
+      const plan = nextDayPlan(data, now)
+      const key = 'echo-follow/' + scope()
+      const state = prefsForPlan(key, plan?.id)
+      const pending = plan && !state.done && !(state.until > Date.now())
+      function defer(done) {
+        localStorage.setItem(key, JSON.stringify({id:plan.id, done, until:Date.now()+3600000}))
+        update(rows)
+      }
+      const followUp = pending ? {
+        ...plan,
+        answer: () => openComposer({followUp:plan}),
+        later: () => { defer(false); tell('一小时后再来看看，今天内有效') },
+        skip: () => defer(true),
+      } : null
+      dispose = showToday(root, data, () => navigate('add'), followUp)
+      const next = !state.done && state.until > now ? Math.min(midnight, state.until) : +midnight
+      timer = setTimeout(() => update(rows), Math.max(100, next - Date.now()))
+    }
+    update(rows)
+    panel = {update, destroy() { clearTimeout(timer); dispose?.() }}
   } else if (target === 'echo') panel = mountEcho(root, shared)
   else if (target === 'calendar') panel = mountCalendar(root, shared)
   else if (target === 'profile')
@@ -716,6 +752,14 @@ function editor(root,target,active,composerOptions = {}) {
           : row
         await saveEntry(active, previous ? {...edited, revision:previous.revision} : edited, previous,
           changes => active.save(changes, !!record), async saved => {
+            if (composerOptions.followUp && !saved.openAt && store === active) {
+              const id = composerOptions.followUp.id
+              try {
+                localStorage.setItem('echo-origin/' + scope() + '/' + saved.id, id)
+                localStorage.setItem('echo-follow/' + scope(), JSON.stringify({id, done:true}))
+              } catch { tell('日记已保存，本机未能记住关联') }
+              panel?.update?.(rows)
+            }
             await hooks?.celebrate?.()
             if (store !== active) return
             if (target==='edit') navigate('calendar')

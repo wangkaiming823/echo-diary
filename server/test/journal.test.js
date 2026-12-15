@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createHighlightHistory, recommendations, extractedFields} from '../../dist/journal.js'
+import {nextDayPlan, createHighlightHistory, recommendations, extractedFields} from '../../dist/journal.js'
 import {localEnrichment, normalizeEnrichment, normalizeMetadata, normalizeTitle} from '../../dist/enrichment.js'
 const noon=(d)=>new Date(2026,11,d,12).getTime()
 const saved=(id,d,mood,content,extra={})=>({id,time:noon(d),mood,content,...extra})
@@ -148,4 +148,18 @@ test('same-theme echoes use saved themes and canonical keywords for older entrie
   const result = recommendations(source, prior, null, noon(12))
   assert.equal(result.title, '一路走来的「跑步」')
   assert.deepEqual(result.cards.map(row => row.id), ['legacy', 'enriched'])
+})
+
+test('follow up on yesterday’s explicit plans only, including across year boundaries', () => {
+  const now = new Date(2027, 0, 1, 9)
+  const plan = saved('plan', 31, 4, '明天要答辩了，好紧张。')
+  assert.deepEqual(nextDayPlan([plan], now), {id: 'plan', question: '昨天你说「明天要答辩了」，今天怎么样了？'})
+  assert.equal(nextDayPlan([plan], new Date(2027, 0, 2)), null)
+  assert.equal(nextDayPlan([plan], new Date(2026, 11, 31)), null)
+  for (const content of ['明天不用答辩了','明天要面试，但已经取消了','今天跑步了','明天不想去跑步']) {
+    assert.equal(nextDayPlan([{...plan,content}], now), null)
+  }
+  for (const extra of [{locked:true}, {openAt:1,seen:true}, {openAt:1,seen:false}]) {
+    assert.equal(nextDayPlan([{...plan,...extra}], now), null)
+  }
 })
