@@ -170,7 +170,7 @@ export function mountComposer(root, options) {
     onCancel,
     transcribe,
   } = options
-  const key = JSON.stringify([account, record?.id || 'new'])
+  const key = JSON.stringify([account, record?.id || (options.followUp ? 'follow/' + options.followUp.id : 'new')])
   let content = record?.content || ''
   let attachments = [...(record?.media || [])]
   let manualMood = Number.isInteger(record?.mood) ? record.mood : null

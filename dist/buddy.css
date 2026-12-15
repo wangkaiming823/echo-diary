@@ -408,3 +408,17 @@
 .today-page .suggestion p {
   margin: 4px 0 0;
 }
+
+.today-page .follow-action {
+  background: transparent;
+  color: #465c4d;
+  padding: 10px 8px;
+  font-size: .86rem;
+}
+.follow-context {
+  margin: 0 12px 8px;
+  color: #425848;
+  font-size: .92rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}

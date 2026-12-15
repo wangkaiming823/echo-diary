@@ -22,7 +22,28 @@ function summarize(record) {
   if (!first) return record.media?.some(m=>m.type.startsWith('audio/')) ? '一段录音' : '留下的附件';
   return first.length > 50 ? first.slice(0,49)+'…' : first;
 }
-export function showToday(root,rows,compose) {
+// Use local calendar days so a night crossing a DST change still counts as one day.
+export function nextDayPlan(rows, now = new Date()) {
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  const candidates = rows.filter(row => !row.openAt && inJournal(row) &&
+    day(row.time) === day(yesterday) && row.content).sort((a,b) => b.time - a.time)
+  for (const row of candidates) {
+    const clauses = row.content.split(/[，,。！？!?；;\n]/u).map(line => line.trim())
+    for (const clause of clauses.reverse()) {
+      const match = clause.match(/^(?:我)?明天(?:早上|上午|下午|晚上|中午|一早)?(?:我)?(?:打算|准备|想要|计划|要去|要|想|去|得|就要|有一场|有个|有)?(.{2,32})$/u)
+      if (!match || /取消|不去|不想|不用|不打算|不准备|可能|要不要|算了|改期|不确定|不需要|不了|不太|不敢/.test(clause)) continue
+      const event = match[1].replace(/了$/, '')
+      if (/^(不|没|别|能不能|会不会)/.test(event)) continue
+      if (!/答辩|面试|考试|汇报|演出|比赛|约会|见面|聚餐|聚会|开会|搬家|出差|旅行|看展|跑步|夜跑|开学|入职|培训|试讲|彩排|拍摄|打球|见朋友|看电影|做手术|复查|看医生|公里|爬山|烤面包/.test(event)) continue
+      if (row.content.slice(row.content.lastIndexOf(clause) + clause.length).match(/取消了|改期了|不去了/)) continue
+      return {id:row.id, question:'昨天你说「'+clause+'」，今天怎么样了？'}
+    }
+  }
+  return null
+}
+
+export function showToday(root,rows,compose,followUp) {
   const $=id=>root.querySelector("#"+id);
   const now = new Date();
   const serial = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000;
@@ -36,7 +57,19 @@ export function showToday(root,rows,compose) {
   $('dailyHeading').textContent=entries.length ? faces[entries[0].mood]+' '+moods[entries[0].mood] : '今天过得怎么样？';
   $('dailyNote').textContent=entries.length ? '今天已经有'+entries.length+'个值得记录的瞬间，再说点什么吧' : '点一下加号，说说今天印象最深的事。';
   $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
-  $('recordToday').onclick=compose;
+  if (followUp) {
+    $('dailyHeading').textContent = followUp.question
+    $('dailyNote').hidden = true
+    $('recordToday').textContent = '告诉小云朵'
+    for (const [label, handler] of [['晚点再说', followUp.later], ['跳过', followUp.skip]]) {
+      const button = text('button', label)
+      button.className = 'follow-action'
+      button.onclick = handler
+      $('recordToday').parentElement.append(button)
+    }
+  }
+  const record = followUp ? followUp.answer : compose
+  $('recordToday').onclick=record;
   // 陪伴云朵是今天页的视觉中心：显示今天最后一条的心情（用户手选），点它和点「记录今日心情」一样。
   // 宜忌留在自己的卡片里，气泡只时不时提示可以点。
   const host=document.createElement('div');
@@ -46,10 +79,12 @@ export function showToday(root,rows,compose) {
   const buddy=mountBuddy(host);
   const latest=entries.reduce((a,b)=>!a||b.time>a.time?b:a,null);
   buddy.setMood(latest ? latest.mood : null);
-  buddy.say('点我记一条');
-  host.onclick=compose;
-  host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();compose()}};
+  buddy.say(followUp ? '我还记得呢' : '点我记一条');
+  host.onclick=record;
+  host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();record()}};
   root.querySelector('.today-page').prepend(host);
+  if (followUp) host.after($('dailyHeading').parentElement)
+  return () => buddy.destroy()
 }
 // Freeze the ranking inputs for this visit. Viewing a card affects the next visit,
 // not the ordering when the user comes back from another tab.
