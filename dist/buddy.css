@@ -422,3 +422,18 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.today-page .follow-recall {
+  color: #526b58;
+  background: transparent;
+  padding: 4px 0;
+  font: inherit;
+}
+.memory-source {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 14px;
+  line-height: 1.65;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
