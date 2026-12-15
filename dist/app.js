@@ -1,3 +1,4 @@
+import { chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
 import {createHighlightHistory,nextDayPlan,showToday,extractedFields} from './journal.js'
 import { mountBuddy } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
@@ -12,6 +13,7 @@ import {
   blobData,
   dueCapsules,
   inJournal,
+  isGuestExample,
   moods,
   openRecord,
 } from './storage.js'
@@ -47,12 +49,20 @@ const refinedSnapshots = new WeakMap()
 const cloudScope = () => 'cloud/' + (session?.user?.id || session?.user?.name)
 const scope = () => (store?.cloud ? cloudScope() : 'device/' + localName)
 const prefKey = () => 'echo-pref-' + (store?.cloud ? cloudScope() : localName)
-function prefsForPlan(key, id) {
+function readFollowState(key) {
   try {
     const state = JSON.parse(localStorage.getItem(key))
-    if (state?.id === id && state) return state
+    if (state && typeof state === "object") return state
   } catch {}
   return {}
+}
+function finishFollowUp(plan) {
+  const key = 'echo-follow/' + scope()
+  const {recent = []} = readFollowState(key)
+  if (plan.name) recent.push({name:plan.name, until:Date.now()+7*86400000})
+  localStorage.setItem(key, JSON.stringify({
+    date:new Date().toLocaleDateString('sv-SE'), id:plan.id, done:true, recent,
+  }))
 }
 function prefs() {
   try {
@@ -190,7 +200,13 @@ function renderCard(parent, row, onEdit) {
   area.append(noteDateline(row), body)
   const sourceId = localStorage.getItem('echo-origin/' + scope() + '/' + row.id)
   const source = sourceId && rows.find(item => item.id === sourceId && !item.openAt && inJournal(item))
-  if (source) area.append(button('回看前一天的日记', () => detail(source)))
+  if (source) {
+    const previous = new Date(row.time)
+    previous.setDate(previous.getDate() - 1)
+    const label = previous.toDateString() === new Date(source.time).toDateString()
+      ? '回看前一天的日记' : '回看当时的日记'
+    area.append(button(label, () => detail(source)))
+  }
 
   if (row.themes?.length) {
     const tags = elem('ul', undefined, 'note-themes')
@@ -654,32 +670,71 @@ function navigate(target) {
     },
   }
   if (target==='today') {
-    let dispose, timer
+    let dispose, timer, request
+    const key = 'echo-follow/' + scope()
     function update(data) {
       dispose?.()
+      request?.abort()
       clearTimeout(timer)
       const now = new Date()
+      const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
-      const plan = nextDayPlan(data, now)
-      const key = 'echo-follow/' + scope()
-      const state = prefsForPlan(key, plan?.id)
-      const pending = plan && !state.done && !(state.until > Date.now())
-      function defer(done) {
-        localStorage.setItem(key, JSON.stringify({id:plan.id, done, until:Date.now()+3600000}))
-        update(rows)
+      const enabled = prefs().memory !== false
+      const journal = enabled ? journalForMemory(data) : []
+      const plan = nextDayPlan(journal, now)
+      const saved = readFollowState(key)
+      const state = saved.date === date || (!saved.date && saved.id === plan?.id) ? saved : {}
+      const recent = (saved.recent || []).filter(item => item.until > +now)
+      const muted = recent.map(item => item.name)
+      const memories = memoryCandidates(journal, now, muted).slice(0, 5)
+      const choices = isGuestExample(journal[0] || {}) && memories.length
+        ? memories : [plan, ...memories].filter(Boolean)
+      const pending = !state.done && !(state.until > +now)
+      const current = choices.find(item => item.id === state.id && item.name === state.name)
+      const show = selected => {
+        dispose?.()
+        const followUp = selected && {
+          ...selected,
+          answer: () => openComposer({followUp:selected}),
+          later: () => {
+            localStorage.setItem(key, JSON.stringify({...readFollowState(key), until:Date.now()+3600000}))
+            update(rows)
+            tell('一小时后再来看看，今天内有效')
+          },
+          skip: () => { finishFollowUp(selected); update(rows) },
+          recall: selected.sources && (() => {
+            const area = modal('以前的记录')
+            for (const source of selected.sources) {
+              const stamp = new Date(source.time).toLocaleDateString('zh-CN')
+              const link = button(stamp + '　' + source.content.slice(0,55), () => detail(source))
+              link.className = 'memory-source'
+              area.append(link)
+            }
+          }),
+        }
+        dispose = showToday(root, data, () => navigate('add'), followUp)
       }
-      const followUp = pending ? {
-        ...plan,
-        answer: () => openComposer({followUp:plan}),
-        later: () => { defer(false); tell('一小时后再来看看，今天内有效') },
-        skip: () => defer(true),
-      } : null
-      dispose = showToday(root, data, () => navigate('add'), followUp)
+      const display = selected => {
+        if (selected) localStorage.setItem(key,JSON.stringify({date,id:selected.id,name:selected.name,recent}))
+        show(selected)
+      }
+      if (!pending || !choices.length) show(null)
+      else if (current || !choices[0].sources || !globalThis.LanguageModel) display(current || choices[0])
+      else {
+        show(null)
+        request = new AbortController()
+        const signal = request.signal
+        const timeout = setTimeout(() => { if (!signal.aborted) { request.abort(); display(choices[0]) } }, 2000)
+        chooseMemory(choices, signal).then(selected => {
+          clearTimeout(timeout)
+          if (!signal.aborted) display(selected === false ? null : selected || choices[0])
+        })
+      }
       const next = !state.done && state.until > now ? Math.min(midnight, state.until) : +midnight
       timer = setTimeout(() => update(rows), Math.max(100, next - Date.now()))
     }
     update(rows)
-    panel = {update, destroy() { clearTimeout(timer); dispose?.() }}
+    panel = {update, destroy() { request?.abort(); clearTimeout(timer); dispose?.() }}
   } else if (target === 'echo') panel = mountEcho(root, shared)
   else if (target === 'calendar') panel = mountCalendar(root, shared)
   else if (target === 'profile')
@@ -756,7 +811,7 @@ function editor(root,target,active,composerOptions = {}) {
               const id = composerOptions.followUp.id
               try {
                 localStorage.setItem('echo-origin/' + scope() + '/' + saved.id, id)
-                localStorage.setItem('echo-follow/' + scope(), JSON.stringify({id, done:true}))
+                finishFollowUp(composerOptions.followUp)
               } catch { tell('日记已保存，本机未能记住关联') }
               panel?.update?.(rows)
             }

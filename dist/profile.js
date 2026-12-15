@@ -260,6 +260,19 @@ export function mountProfile(root, options) {
     status,
   )
 
+  const memory = element('input')
+  memory.type = 'checkbox'
+  memory.checked = prefs.memory !== false
+  memory.onchange = async () => {
+    try {
+      await savePrefs({memory: memory.checked})
+    } catch {
+      memory.checked = !memory.checked
+      status.textContent = '记忆设置保存失败'
+    }
+  }
+  settings.append(field('小云朵主动关心', memory),
+    element('p', '在本机从日记中寻找以前聊过的人和事。每天最多问一次，胶囊不参与。'))
   const disposeLocalAI = localAISetting(settings, prefs, savePrefs)
 
   if (cloud && session?.enrichEnabled) {

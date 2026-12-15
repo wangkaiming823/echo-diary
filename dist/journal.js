@@ -59,7 +59,13 @@ export function showToday(root,rows,compose,followUp) {
   $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
   if (followUp) {
     $('dailyHeading').textContent = followUp.question
-    $('dailyNote').hidden = true
+    $('dailyNote').hidden = !followUp.recall
+    if (followUp.recall) {
+      const recall = text('button', '回看相关日记 ›')
+      recall.className = 'follow-recall'
+      recall.onclick = followUp.recall
+      $('dailyNote').replaceChildren(recall)
+    }
     $('recordToday').textContent = '告诉小云朵'
     for (const [label, handler] of [['晚点再说', followUp.later], ['跳过', followUp.skip]]) {
       const button = text('button', label)

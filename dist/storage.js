@@ -161,6 +161,11 @@ const diaryCopy = [
   ["门口多了一把伞", "出门看见鞋柜旁边那把黄伞，才想起是阿陶上次落下的。问她要不要寄过去。她说放你那儿吧，下回来还要用。"],
 ]
 
+const guestBodies = new Set(diaryCopy.map(([,body]) => body))
+export function isGuestExample(row) {
+  return row.account === '访客' && guestBodies.has(row.content)
+}
+
 const letterCopy = new Map([
   [2, ["下次讲改版前拆", "今天那四个字还印在手心上。你下次如果又想把整段讲稿背下来，先告诉我，那天到底有没有人发现你卡了两秒？", "讲完了。这次没写手心。问了小林，他说上次那两秒他在找眼镜，压根没注意。"]],
   [8, ["给第二盘面包", "今天这盘的问题记在这儿：面团分得太大，出炉又太早。下回别急着拍照，先掰一个看看。还有，边上最脆的那个给阿陶留着。"]],
