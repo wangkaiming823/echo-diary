@@ -211,3 +211,9 @@ button {
 .profile-bio p {
   font-size: 13px;
 }
+.cloud-date { text-align:center; color:var(--muted); font-size:.85rem; margin:6px 0 0 }
+.today-page .prompt { text-align:center; border:0; border-radius:24px; padding:22px 18px; background:color-mix(in srgb,var(--accent,#738d78) 11%,#fffdf7) }
+.today-page .prompt h2 { line-height:1.55; font-size:1.16rem }
+.today-page .prompt .primary { margin:16px auto 0; border-radius:24px; display:block; min-width:60%; padding:12px 38px }
+.today-page .cloud-insight { text-align:left; display:grid; gap:8px; width:100%; background:transparent; padding:16px 18px; font-size:.94rem; line-height:1.6; color:inherit }
+.cloud-insight strong,.cloud-insight small { color:var(--accent,#567360) }

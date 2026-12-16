@@ -12,10 +12,13 @@ for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
   for(const file of files) cpSync('../dist/'+file,out+'/'+file)
   const native = out === 'www'
   if(native) buildSync({entryPoints:['bridge.js'],outfile:out+'/bridge.js',bundle:true})
-  if (!native) buildSync({entryPoints:['../dist/app.js'],outfile:out+'/app.js',bundle:true})
+  if (!native) {
+    buildSync({entryPoints:['../dist/app.js'],outfile:out+'/app.js',bundle:true})
+    cpSync('device.js',out+'/device.js')
+  }
   let html = readFileSync('../dist/index.html','utf8').replace('<head>',
     '<head>\n    <meta name="echo-offline" content="true" />'+
-    (native ? '\n    <script src="./bridge.js"></script>' : ''))
+    (native ? '\n    <script src="./bridge.js"></script>' : '<script src="./device.js"></script>'))
   if(!native) html = html.replace('type="module"', 'defer')
   writeFileSync(out+'/index.html',html)
 }

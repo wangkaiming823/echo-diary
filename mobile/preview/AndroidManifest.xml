@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+ package="com.wangkaiming.echodiary.preview" android:versionCode="1" android:versionName="1.0-preview">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+ <application android:label="回声日记体验版" android:icon="@drawable/cloud" android:allowBackup="false"
+   android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+   <activity android:name=".Diary" android:exported="true" android:windowSoftInputMode="adjustResize"
+    android:configChanges="orientation|screenSize|keyboardHidden">
+    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   </activity>
+   <receiver android:name=".Diary$Due" android:exported="false"/>
+   <provider android:name=".Diary$Card" android:authorities="com.wangkaiming.echodiary.preview.card" android:grantUriPermissions="true" android:exported="false"/>
+ </application>
+</manifest>

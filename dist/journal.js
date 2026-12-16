@@ -5,15 +5,6 @@ export {extractedFields} from './enrichment.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
 const day=t=>new Date(t).toLocaleDateString('sv-SE')
 const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node}
-const suggestions = [
-  ['把目光借给身边的小事吧☁️','抬头看天','急着赶路','下一次出门，看看天是什么颜色。'],
-  ['让想念顺着一句问候抵达吧💌','发条问候','反复斟酌','给想起的朋友发句「刚想到你」。'],
-  ['在今日的热爱中生根发芽吧🌱','单曲循环','一心多用','挑一首最近喜欢的歌，从头听到尾。'],
-  ['慢一点，风景会自己走过来🍃','绕路散步','填满日程','回家时走一条不常走的小路。'],
-  ['每一点小进展都在悄悄开花🌼','为自己鼓掌','比较进度','写下今天终于弄懂的一件事。'],
-  ['换个角度，今天也有新滋味🍊','尝点新鲜','匆匆吃饭','找个靠窗的位置，认真吃一顿饭。'],
-  ['让身体也松一口气吧☀️','伸个懒腰','久坐不动','等水烧开的间隙，轻轻活动一下肩膀。']
-];
 function sentences(content) {
   return (content.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || []).map(s => s.trim()).filter(Boolean);
 }
@@ -43,19 +34,14 @@ export function nextDayPlan(rows, now = new Date()) {
   return null
 }
 
-export function showToday(root,rows,compose,followUp) {
+export function showToday(root,rows,compose,followUp,insight) {
   const $=id=>root.querySelector("#"+id);
   const now = new Date();
-  const serial = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000;
-  const [line,good,avoid,action] = suggestions[serial % suggestions.length];
   const entries = rows.filter(r=>inJournal(r)&&day(r.time)===day(now));
-  root.innerHTML = '<div class="today-page"><article class="almanac"><div class="dateline"><span id="monthStamp"></span><span>今日宜忌</span></div><div class="dateart"><strong id="dayStamp"></strong><i class="sun" aria-hidden="true"></i></div><h2 id="reminder"></h2><div class="omens"><span><b>宜</b>'+good+'</span><span><b>忌</b>'+avoid+'</span></div></article><section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p><button class="primary" id="recordToday"></button></section><section class="suggestion"><h3>今日冒险</h3><p id="action"></p></section></div>';
-  $('monthStamp').textContent = now.toLocaleDateString('zh-CN',{month:'long',weekday:'long'});
-  $('dayStamp').textContent = String(now.getDate()).padStart(2,'0');
-  $('reminder').textContent=line;
-  $('action').textContent=action;
+  root.innerHTML = '<div class="today-page"><p id="monthStamp" class="cloud-date"></p><section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p><button class="primary" id="recordToday"></button></section></div>';
+  $('monthStamp').textContent = now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
   $('dailyHeading').textContent=entries.length ? faces[entries[0].mood]+' '+moods[entries[0].mood] : '今天过得怎么样？';
-  $('dailyNote').textContent=entries.length ? '今天已经有'+entries.length+'个值得记录的瞬间，再说点什么吧' : '点一下加号，说说今天印象最深的事。';
+  $('dailyNote').textContent=entries.length ? '今天已经有'+entries.length+'个值得记录的瞬间，再说点什么吧' : '说一句，或写下今天印象最深的事。';
   $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
   if (followUp) {
     $('dailyHeading').textContent = followUp.question
@@ -77,7 +63,7 @@ export function showToday(root,rows,compose,followUp) {
   const record = followUp ? followUp.answer : compose
   $('recordToday').onclick=record;
   // 陪伴云朵是今天页的视觉中心：显示今天最后一条的心情（用户手选），点它和点「记录今日心情」一样。
-  // 宜忌留在自己的卡片里，气泡只时不时提示可以点。
+
   const host=document.createElement('div');
   host.className='today-buddy'; host.id='todayBuddy';
   host.setAttribute('role','button'); host.tabIndex=0;
@@ -88,8 +74,14 @@ export function showToday(root,rows,compose,followUp) {
   buddy.say(followUp ? '我还记得呢' : '点我记一条');
   host.onclick=record;
   host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();record()}};
-  root.querySelector('.today-page').prepend(host);
-  if (followUp) host.after($('dailyHeading').parentElement)
+  $('monthStamp').after(host);
+  if (insight) {
+    const card = text('button','')
+    card.className = 'cloud-insight'
+    card.append(text('strong','小云朵的发现'),text('span',insight.text),text('small','看看这些日记 ›'))
+    card.onclick=insight.open
+    root.querySelector('.today-page').append(card)
+  }
   return () => buddy.destroy()
 }
 // Freeze the ranking inputs for this visit. Viewing a card affects the next visit,

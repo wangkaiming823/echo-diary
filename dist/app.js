@@ -1,5 +1,5 @@
-import { chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
-import {createHighlightHistory,nextDayPlan,showToday,extractedFields} from './journal.js'
+import { pendingStories, lifeInsights, chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
+import {createHighlightHistory,showToday,extractedFields} from './journal.js'
 import { mountBuddy } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
@@ -13,7 +13,6 @@ import {
   blobData,
   dueCapsules,
   inJournal,
-  isGuestExample,
   moods,
   openRecord,
 } from './storage.js'
@@ -682,23 +681,38 @@ function navigate(target) {
     function update(data) {
       dispose?.()
       request?.abort()
+      request = null
       clearTimeout(timer)
       const now = new Date()
       const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
       const enabled = prefs().memory !== false
       const journal = enabled ? journalForMemory(data) : []
-      const plan = nextDayPlan(journal, now)
+      const answered = new Set(journal.map(r=>localStorage.getItem('echo-origin/'+scope()+'/'+r.id)).filter(Boolean))
+      const stories = pendingStories(journal,now,answered)
+      const plan = stories[0]
+      const insights = lifeInsights(journal,now).slice(0,4)
+      let insight = insights[0]
+      const showSources = sources => {
+        const area = modal('以前的记录')
+        for (const source of sources) {
+          const stamp = new Date(source.time).toLocaleDateString('zh-CN')
+          const link = button(stamp + '　' + source.content.slice(0,55), () => detail(source))
+          link.className = 'memory-source'
+          area.append(link)
+        }
+      }
       const saved = readFollowState(key)
       const state = saved.date === date || (!saved.date && saved.id === plan?.id) ? saved : {}
       const recent = (saved.recent || []).filter(item => item.until > +now)
       const muted = recent.map(item => item.name)
       const memories = memoryCandidates(journal, now, muted).slice(0, 5)
-      const choices = isGuestExample(journal[0] || {}) && memories.length
-        ? memories : [plan, ...memories].filter(Boolean)
+      const choices = [...stories.filter(item=>!muted.includes(item.name)), ...memories.filter(item=>!answered.has(item.id) && !stories.some(story=>story.name===item.name))]
       const pending = !state.done && !(state.until > +now)
       const current = choices.find(item => item.id === state.id && item.name === state.name)
+      let shown
       const show = selected => {
+        shown = selected
         dispose?.()
         const followUp = selected && {
           ...selected,
@@ -709,24 +723,17 @@ function navigate(target) {
             tell('一小时后再来看看，今天内有效')
           },
           skip: () => { finishFollowUp(selected); update(rows) },
-          recall: selected.sources && (() => {
-            const area = modal('以前的记录')
-            for (const source of selected.sources) {
-              const stamp = new Date(source.time).toLocaleDateString('zh-CN')
-              const link = button(stamp + '　' + source.content.slice(0,55), () => detail(source))
-              link.className = 'memory-source'
-              area.append(link)
-            }
-          }),
+          recall: () => showSources(selected.sources),
         }
-        dispose = showToday(root, data, () => navigate('add'), followUp)
+        dispose = showToday(root, data, () => navigate('add'), followUp,
+          insight && { ...insight, open:()=>showSources(insight.sources) })
       }
       const display = selected => {
         if (selected) localStorage.setItem(key,JSON.stringify({date,id:selected.id,name:selected.name,recent}))
         show(selected)
       }
       if (!pending || !choices.length) show(null)
-      else if (current || !choices[0].sources || !globalThis.LanguageModel) display(current || choices[0])
+      else if (current || choices[0].kind === 'pending' || !globalThis.LanguageModel) display(current || choices[0])
       else {
         show(null)
         request = new AbortController()
@@ -735,6 +742,16 @@ function navigate(target) {
         chooseMemory(choices, signal).then(selected => {
           clearTimeout(timeout)
           if (!signal.aborted) display(selected === false ? null : selected || choices[0])
+        })
+      }
+      if (insights.length>1 && globalThis.LanguageModel) {
+        request ??= new AbortController()
+        const {signal}=request
+        chooseMemory(insights,signal,true).then(result=>{
+          if (!signal.aborted && result && result!==insight) {
+            insight=result
+            show(shown)
+          }
         })
       }
       const next = !state.done && state.until > now ? Math.min(midnight, state.until) : +midnight

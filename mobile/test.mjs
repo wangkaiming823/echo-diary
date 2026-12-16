@@ -19,3 +19,19 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
     assert.ok(read(dir+'/app.js').includes('echo-offline'))
   })
 }
+
+import {runInNewContext} from 'node:vm'
+test('preview bridge sends only future timestamps, serializes cancellation and handles denial',async()=>{
+  const calls=[]
+  const context={setTimeout,clearTimeout,DiaryNative:{invoke(id,method,data){
+    calls.push([method,data])
+    context.echoResult(id,method!=='permission')
+  }}}
+  runInNewContext(read('device.js'),context)
+  const future=Date.now()+86400000
+  const api=context.echoDevice
+  await Promise.all([api.schedule([{openAt:1},{openAt:future,content:'private'},{openAt:future}]),api.schedule([])])
+  assert.deepEqual(calls,[['schedule',JSON.stringify([future])],['schedule','[]']])
+  await assert.rejects(api.permission(true))
+  assert.equal(await api.permission(false),false)
+})
