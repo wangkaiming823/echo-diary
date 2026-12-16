@@ -324,10 +324,16 @@ export function mountProfile(root, options) {
   const backup = button('下载备份', async () => {
     backup.disabled = true
     try {
+      if (globalThis.echoDevice && !window.confirm('备份含有未加密的日记和附件，不包含未到期的胶囊。请只保存到可信位置。继续吗？')) return
       const data = await store.backup()
       const blob = new Blob([JSON.stringify(data)], {
         type: 'application/json',
       })
+      if (globalThis.echoDevice) {
+        await globalThis.echoDevice.share(blob, '回声日记-' + new Date().toISOString().slice(0, 10) + '.json')
+        storageStatus.textContent = '请妥善保管备份文件，里面含有私人日记。'
+        return
+      }
       const link = element('a'),
         url = URL.createObjectURL(blob)
       link.href = url
@@ -426,7 +432,7 @@ export function mountProfile(root, options) {
     )
   } else {
     accounts.append(
-      accountAction('登录云账号', options.loginHref, options.onAuth),
+      ...(options.offline ? [] : [accountAction('登录云账号', options.loginHref, options.onAuth)]),
       button('切换本机账号', options.onLocalSwitch),
     )
   }

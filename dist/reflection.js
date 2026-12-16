@@ -1162,6 +1162,10 @@ export function mountShare(root, options = {}) {
     status.setAttribute('role', 'status')
     function download() {
       if (!file) return
+      if (globalThis.echoDevice)
+        return globalThis.echoDevice.share(file, file.name).catch(() => {
+          status.textContent = '分享已取消或未完成。'
+        })
       const a = el('a')
       const src = URL.createObjectURL(file)
       a.href = src
@@ -1174,6 +1178,7 @@ export function mountShare(root, options = {}) {
         '分享卡片',
         async () => {
           if (!file) return
+          if (globalThis.echoDevice) return download()
           if (!navigator.canShare?.({ files: [file] })) {
             download()
             status.textContent = '图片已准备下载，可以转发给朋友。'

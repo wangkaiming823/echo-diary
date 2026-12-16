@@ -1,0 +1,21 @@
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { buildSync } from 'esbuild'
+const files = [
+  'app.js','buddy.css','buddy.js','compose.css','compose.js','density.css',
+  'enrich-client.js','enrichment.js','journal.js','local-ai.js','memory.js',
+  'profile.js','reflection.css','reflection.js','storage.js','styles.css',
+  'vendor/lucide-LICENSE.txt','vendor/profile-icons.js','vendor/qrcode-LICENSE.txt','vendor/qrcode.js'
+]
+for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
+  rmSync(out,{recursive:true,force:true})
+  mkdirSync(out+'/vendor',{recursive:true})
+  for(const file of files) cpSync('../dist/'+file,out+'/'+file)
+  const native = out === 'www'
+  if(native) buildSync({entryPoints:['bridge.js'],outfile:out+'/bridge.js',bundle:true})
+  if (!native) buildSync({entryPoints:['../dist/app.js'],outfile:out+'/app.js',bundle:true})
+  let html = readFileSync('../dist/index.html','utf8').replace('<head>',
+    '<head>\n    <meta name="echo-offline" content="true" />'+
+    (native ? '\n    <script src="./bridge.js"></script>' : ''))
+  if(!native) html = html.replace('type="module"', 'defer')
+  writeFileSync(out+'/index.html',html)
+}

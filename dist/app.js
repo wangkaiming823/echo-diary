@@ -42,7 +42,8 @@ let panel,
   toastTimer,
   refreshOpenCards,
   disposers = []
-let localName = localStorage.getItem('echo-account') || '访客'
+const offline = !!document.querySelector('meta[name=echo-offline]')
+let localName = localStorage.getItem('echo-account') || (offline ? '我的日记' : '访客')
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const announcedDue = new Set()
 const refinedSnapshots = new WeakMap()
@@ -362,7 +363,11 @@ function syncUI() {
     tell(capsuleDeliveryMessage(count))
   }
 }
+function syncReminders() {
+  globalThis.echoDevice?.schedule(store && prefs().notify ? rows : []).catch(() => tell('系统提醒未更新，请检查通知权限'))
+}
 function armTimer() {
+  syncReminders()
   clearTimeout(wake)
   const next = Math.min(
     ...rows.filter((r) => !openRecord(r)).map((r) => r.openAt),
@@ -407,6 +412,7 @@ async function refresh() {
   syncUI()
 }
 function applySession() {
+  globalThis.echoDevice?.schedule([]).catch(problem)
   announcedDue.clear()
   fetchVersion++
   clearTimeout(wake)
@@ -554,6 +560,7 @@ async function logout() {
   navigate('today')
 }
 async function notifications(enable) {
+  if (globalThis.echoDevice) return globalThis.echoDevice.permission(enable)
   if (!('Notification' in window))
     throw Error('当前浏览器不支持系统通知，回声标签会提醒你')
   const registration = await navigator.serviceWorker?.register('./sw.js')
@@ -625,7 +632,7 @@ function navigate(target) {
   if (!store) {
     el('badge').hidden = true
     root.append(
-      button('登录云账号', cloudAuth),
+      ...(offline ? [] : [button('登录云账号', cloudAuth)]),
       button('进入本机日记', localSwitch),
     )
     return
@@ -743,6 +750,7 @@ function navigate(target) {
       store,
       session,
       prefs: prefs(),
+      offline,
       accountLabel: store.name,
       loginHref:
         session?.authType === 'sites' && !session.user
@@ -769,6 +777,7 @@ function navigate(target) {
           prefKey(),
           JSON.stringify({ ...prefs(), ...patch }),
         )
+        if ('notify' in patch) syncReminders()
         appearance()
       },
     })
@@ -853,7 +862,7 @@ setInterval(() => {
     refresh().catch(problem)
 }, 45000)
 async function initialize() {
-  session = await api('session').catch(() => null)
+  session = offline ? null : await api('session').catch(() => null)
   if (
     session?.user &&
     new URLSearchParams(location.search).get('cloud') === '1'

@@ -1,0 +1,25 @@
+{
+  "name": "echo-diary-mobile",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "npm run stage && node --test test.mjs",
+    "stage": "node stage.mjs",
+    "sync": "npm run stage && cap sync"
+  },
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2"
+  }
+}
