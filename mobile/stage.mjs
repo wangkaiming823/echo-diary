@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
 const files = [
-  'app.js','buddy.css','club.css','club.js','letters.js','letters.css','buddy.js','compose.css','compose.js','density.css',
+  'app.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js','compose.css','compose.js','density.css',
   'enrich-client.js','enrichment.js','journal.js','local-ai.js','memory.js',
   'profile.js','reflection.css','reflection.js','storage.js','styles.css',
   'vendor/lucide-LICENSE.txt','vendor/profile-icons.js','vendor/qrcode-LICENSE.txt','vendor/qrcode.js'

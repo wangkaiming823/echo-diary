@@ -1,6 +1,7 @@
 import { promisesFor, pendingStories, lifeInsights, chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
 import {createHighlightHistory,showToday,extractedFields} from './journal.js'
 import { clubState, updateClub, mountClub, mountWardrobe } from './club.js'
+import { claimStamp, rewardState, mountRewards, simulateRedemption } from './rewards.js'
 import { mountLetters } from './letters.js'
 import { mountBuddy, setCloudLook } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
@@ -138,16 +139,47 @@ function openLetters(monthly=false) {
     onPlus:()=>openClub(()=>openLetters(true)),
   })
 }
-function openWardrobe() {
-  const apply=id=>{
+function updateRewardLabel(){
+  const button=el('checkIn')
+  button.hidden=page!=='today'||!store
+  if(button.hidden) return
+  const state=rewardState(localStorage,scope())
+  button.textContent=state.complete?'已集齐':state.checked?'已签到':'签到'
+  button.dataset.done=String(state.checked||state.complete)
+}
+function openCheckIn(){
+  if (!store) return
+  const account=scope()
+  const area=modal('每日签到')
+  disposers.push(mountRewards(area,{
+    get:()=>rewardState(localStorage,account),
+    claim:()=>{
+      const next=claimStamp(localStorage,account)
+      updateRewardLabel()
+      if(page==='profile') panel?.update?.(rows)
+      return next
+    },
+    wear:wearLook,
+    redeem:channel=>simulateRedemption(localStorage,account,channel),
+  }))
+}
+el('checkIn').onclick=openCheckIn
+window.addEventListener('storage',event=>{
+  if (!store || event.key!==rewardState(localStorage,scope()).key) return
+  updateRewardLabel()
+  applyLook()
+  if(page==='profile') panel?.update?.(rows)
+})
+function wearLook(id){
     try {
       updateClub(localStorage,scope(),id)
       applyLook()
       el('modal').close()
       tell('小云朵换好啦')
     } catch (error) { problem(error) }
-  }
-  disposers.push(mountWardrobe(modal('云朵衣橱'),club(),apply,()=>openClub(openWardrobe)))
+}
+function openWardrobe() {
+  disposers.push(mountWardrobe(modal('云朵衣橱'),club(),wearLook,()=>openClub(openWardrobe),openCheckIn))
 }
 function openClub(back) {
   const currentStore=store
@@ -756,6 +788,7 @@ function openComposer({ mode = 'diary', followUp } = {}) {
 function navigate(target) {
   if (target === 'add' && store) return openComposer()
   page = target
+  updateRewardLabel()
   panel?.destroy?.()
   panel = null
   appearance()
@@ -827,6 +860,7 @@ function navigate(target) {
       request = null
       clearTimeout(timer)
       const now = new Date()
+      updateRewardLabel()
       el('homeDate').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
       const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
@@ -933,7 +967,7 @@ function navigate(target) {
           : null,
       beforeSignOut: disconnectPush,
       onError: problem,
-      club, onPlus:()=>openClub(),
+      club, onPlus:()=>openClub(), onCheckIn:openCheckIn,
       shareOptions: {...shared,plus:()=>club().plus,onPlus:resume=>openClub(()=>{ el('modal').close(); resume() })},
       onLocalSwitch: localSwitch,
       onAuth: cloudAuth,
@@ -1025,7 +1059,7 @@ document.querySelectorAll('[data-tab]').forEach(
     }),
 )
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && store) { applyLook(); refresh().catch(problem) }
+  if (!document.hidden && store) { updateRewardLabel(); applyLook(); refresh().catch(problem) }
 })
 setInterval(() => {
   if (!document.hidden && store?.cloud && ['echo', 'calendar'].includes(page))

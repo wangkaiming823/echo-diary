@@ -1,3 +1,4 @@
+import { mountSponsor } from './sponsor.js'
 import { memberRow } from './club.js'
 import { profileIcon } from './vendor/profile-icons.js'
 import { localAISetting } from './local-ai.js'
@@ -441,9 +442,23 @@ export function mountProfile(root, options) {
     accountAction('退出登录', options.logoutHref, options.onLogout),
   )
   const membership=element('div')
-  const renderMembership=()=>membership.replaceChildren(memberRow(options.club(),options.onPlus))
+  const rewards=button('',options.onCheckIn)
+  rewards.className='rw-profile'
+  const ad=element('div')
+  let removeAd
+  function renderMembership(){
+    const state=options.club()
+    membership.replaceChildren(memberRow(state,options.onPlus))
+    rewards.replaceChildren(element('span','每日签到'),element('small','已集 '+state.days+' / 10　›'))
+    if(state.plus) {
+      removeAd?.()
+      removeAd=null
+    } else if(!removeAd) {
+      removeAd=mountSponsor(ad,{onPlus:options.onPlus})
+    }
+  }
   renderMembership()
-  area.append(identity,membership,shareArea,settings,storage,accounts)
+  area.append(identity,membership,rewards,shareArea,settings,storage,accounts,ad)
 
   return {
     update(rows) {
@@ -454,6 +469,7 @@ export function mountProfile(root, options) {
       alive = false
       avatarVersion++
       disposeLocalAI()
+      removeAd?.()
       share.destroy()
     },
   }

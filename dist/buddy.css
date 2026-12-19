@@ -39,6 +39,8 @@
   --bd-sprout: none;
   --bd-night: none;
   --bd-bloom: none;
+  --bd-cat: none;
+  --bd-bear: none;
 }
 :root[data-cloud-look='sprout'], [data-look-preview='sprout'] {
   --bd-sprout: inline;
@@ -48,6 +50,12 @@
 }
 :root[data-cloud-look='bloom'], [data-look-preview='bloom'] {
   --bd-bloom: inline;
+}
+:root[data-cloud-look='cat'], [data-look-preview='cat'] {
+  --bd-cat: inline;
+}
+:root[data-cloud-look='bear'], [data-look-preview='bear'] {
+  --bd-bear: inline;
 }
 .bd-accessories {
   stroke: var(--bd-ink);
@@ -59,6 +67,8 @@
 .bd-sprout { display: var(--bd-sprout, none); }
 .bd-night { display: var(--bd-night, none); }
 .bd-bloom { display: var(--bd-bloom, none); }
+.bd-cat { display: var(--bd-cat, none); }
+.bd-bear { display: var(--bd-bear, none); }
 :root[data-cloud-look]:not([data-cloud-look='classic']) .bd-bubble {
   margin-bottom: 10px;
 }
