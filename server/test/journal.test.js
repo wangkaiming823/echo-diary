@@ -163,3 +163,12 @@ test('follow up on yesterday’s explicit plans only, including across year boun
     assert.equal(nextDayPlan([{...plan,...extra}], now), null)
   }
 })
+
+import {weekMarks} from '../../dist/journal.js'
+test('weekly stamps show only the latest visible mood per day, across the year boundary',()=>{
+  const now=new Date(2027,0,2,18)
+  const row=(n,mood,more={})=>({time:+new Date(2027,0,2-n,mood+1),mood,...more})
+  const result=weekMarks([row(7,2),row(6,1),row(2,4),row(2,0),row(1,5,{locked:true}),row(0,0,{openAt:1,seen:true})],now)
+  assert.equal(result.days,2)
+  assert.deepEqual(result.marks.map(r=>r.mood),[1,undefined,undefined,undefined,4,undefined,undefined])
+})

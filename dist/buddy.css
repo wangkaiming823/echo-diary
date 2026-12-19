@@ -34,6 +34,34 @@
   fill: var(--bd-fill);
   transition: fill 0.35s ease;
 }
+/* 预览区域独立于当前账号的装扮。 */
+[data-look-preview] {
+  --bd-sprout: none;
+  --bd-night: none;
+  --bd-bloom: none;
+}
+:root[data-cloud-look='sprout'], [data-look-preview='sprout'] {
+  --bd-sprout: inline;
+}
+:root[data-cloud-look='night'], [data-look-preview='night'] {
+  --bd-night: inline;
+}
+:root[data-cloud-look='bloom'], [data-look-preview='bloom'] {
+  --bd-bloom: inline;
+}
+.bd-accessories {
+  stroke: var(--bd-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.bd-sprout { display: var(--bd-sprout, none); }
+.bd-night { display: var(--bd-night, none); }
+.bd-bloom { display: var(--bd-bloom, none); }
+:root[data-cloud-look]:not([data-cloud-look='classic']) .bd-bubble {
+  margin-bottom: 10px;
+}
 .bd-paw {
   fill: color-mix(in srgb, var(--bd-fill) 82%, var(--bd-ink));
   stroke: var(--bd-ink);

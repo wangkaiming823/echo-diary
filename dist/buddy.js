@@ -3,6 +3,54 @@
 // 平静、开心、期待、难过、紧张、疲惫。
 const COLORS = ['#aed6d9', '#f5d783', '#b9d6a9', '#b4c2e6', '#c7b5d8', '#d9d1bd']
 const NEUTRAL = '#f6f2e7'
+export const cloudLooks = [
+  { id: 'classic', name: '原味云朵', plus: false },
+  { id: 'sprout', name: '小芽', plus: false },
+  { id: 'night', name: '星星睡帽', plus: true },
+  { id: 'bloom', name: '春日花冠', plus: true },
+]
+
+export function setCloudLook(id) {
+  document.documentElement.dataset.cloudLook =
+    cloudLooks.some(look => look.id === id) ? id : 'classic'
+}
+
+// 不使用 SVG id，多个云朵和独立预览可以同时显示。
+function flower(x, y, color) {
+  return `<path fill="${color}" d="M${x-3} ${y-3} c0-6 7-6 7 0 c6-2 7 5 2 6 c2 5-4 8-6 3 c-4 5-9 0-6-4 c-5-2-2-8 3-5Z"/>
+    <circle cx="${x}" cy="${y}" r="2.6" fill="#ffcb62" stroke-width="1.2"/>`
+}
+
+const LOOKS = `<g class="bd-accessories">
+  <g class="bd-sprout">
+    <ellipse cx="70" cy="27" rx="6" ry="2.2" fill="#486452" opacity=".13" stroke="none"/>
+    <path d="M70 26Q68 20 72 14" fill="none" stroke-width="2.6"/>
+    <path fill="#8fc789" d="M70 20Q56 22 53 9Q68 6 70 20Z"/>
+    <path fill="#beda82" d="M71 17Q69 4 88 4Q86 19 71 17Z"/>
+    <path d="M62 14L69 19M71 17L79 11" stroke-width="1.4" fill="none"/>
+  </g>
+  <g class="bd-night">
+    <path fill="#7782b6" d="M43 32C51 0 103-11 110 29Q103 18 93 22L90 27Q68 16 43 35Z"/>
+    <path fill="#5f6a9e" stroke="none" d="M80 22Q94 10 103 20Q95 18 92 23L90 29Z"/>
+    <path stroke-width="1.5" fill="none" d="M84 20Q90 14 97 15"/>
+    <path fill="#fff6dc" d="M39 37C41 19 73 9 93 22C98 26 94 34 89 32C70 22 54 29 47 41C44 45 38 43 39 37Z"/>
+    <circle cx="110" cy="29" r="7.5" fill="#fff6dc"/>
+    <path fill="#ffdb84" stroke-width="1.4" d="M53 20L58 21L61 17L63 22L68 23L64 27L64 32L59 29L54 31L55 25Z"/>
+    <path fill="#ffe7a4" stroke="none" d="M79 5L80.4 9L84 10L80.4 11.5L79 15L77.6 11.5L74 10L77.6 9Z"/>
+    <g stroke="none" fill="#fff9ea">
+      <circle cx="68" cy="14" r="1.5"/><circle cx="92" cy="10" r="1.5"/>
+      <circle cx="108" cy="27" r="2.8" fill="#fff"/>
+    </g>
+  </g>
+  <g class="bd-bloom" stroke-width="1.65">
+    <path fill="#97bf89" d="M45 45Q35 42 33 31Q43 30 47 36Q44 28 49 19Q57 22 58 29Q55 20 58 12Q66 13 70 24Q74 13 83 12Q86 20 82 28Q85 21 92 19Q96 28 94 34Q100 28 108 30Q105 42 95 44Q71 19 45 45Z"/>
+    ${flower(46,40,'#fff7e3')}
+    ${flower(94,39,'#fff7e3')}
+    ${flower(56,29,'#f5a4a6')}
+    ${flower(84,28,'#f5a4a6')}
+    ${flower(70,24,'#fff7e3')}
+  </g>
+</g>`
 const MOUTHS = {
   neutral: 'M64 82 Q70 85 76 82',
   0: 'M63 81 Q70 86 77 81',
@@ -24,6 +72,7 @@ const SVG = `<svg class="bd-svg" viewBox="0 0 140 124" aria-hidden="true" focusa
       <circle cx="45" cy="66" r="24"/><circle cx="70" cy="52" r="30"/><circle cx="96" cy="66" r="24"/>
       <rect x="24" y="62" width="94" height="36" rx="18"/>
     </g>
+    ${LOOKS}
     <g class="bd-eyes">
       <ellipse class="bd-eye" cx="58" cy="70" rx="4.2" ry="5.6"/>
       <ellipse class="bd-eye" cx="82" cy="70" rx="4.2" ry="5.6"/>

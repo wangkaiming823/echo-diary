@@ -49,3 +49,49 @@ test('model chooses only an existing source and releases its session', async t =
   assert.equal(await chooseMemory(choices,signal),false)
   assert.equal(closed,3)
 })
+
+import { lifeInsights, pendingStories } from '../../dist/memory.js'
+
+test('insights count distinct dates, require evidence and never include capsules', () => {
+  const series=[1,4,12].map(n=>note(n,'下班去跑步了',{mood:1}))
+  assert.equal(lifeInsights([...series,series[0],note(92,'跑步',{mood:2})],now)[0].count,3)
+  for(const extra of [{locked:true},{openAt:1,seen:true},{mood:4},{content:'和小满跑步后绝交了'}])
+    assert.deepEqual(lifeInsights([...series.slice(0,2),{...series[2],...extra}],now),[])
+  assert.deepEqual(lifeInsights([series[0],series[0],series[1]],now),[])
+})
+
+test('follow up after the planned day, stop when resolved, answered or private',()=>{
+  const plan=note(4,'后天要面试')
+  assert.equal(pendingStories([plan],now)[0].name,'面试')
+  assert.deepEqual(pendingStories([plan],now,new Set([plan.id])),[])
+  for(const event of [note(1,'后天要面试'),note(1,'下周要面试'),note(1,'明天不去面试'),{...plan,openAt:1},{...plan,locked:true}]){
+    assert.deepEqual(pendingStories([event],now),[])
+    assert.deepEqual(memoryCandidates([event],now),[])
+  }
+  for(const content of ['面试已经结束了','面试取消了','面试通过了']){
+    assert.deepEqual(pendingStories([plan,note(1,content)],now),[])
+    assert.deepEqual(memoryCandidates([plan,note(1,content)],now),[])
+  }
+})
+
+import { promisesFor } from '../../dist/memory.js'
+
+test('scheduled check-ins use local midnight, stay scoped and read the current record only',()=>{
+  const data=new Map()
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
+  const plans=promisesFor(storage,'device/me')
+  const row=note(0,'一件小事')
+  plans.change(row.id,3,now)
+  const tomorrow=new Date(2026,11,16)
+  assert.equal(plans.due([row],tomorrow),null)
+  plans.change(row.id,1,now)
+  assert.equal(plans.read().length,1)
+  assert.ok(!JSON.stringify([...data.values()]).includes(row.content))
+  assert.equal(promisesFor(storage,'cloud/me').due([row],tomorrow),null)
+  assert.equal(plans.due([{...row,openAt:1,seen:true}],tomorrow),null)
+  assert.equal(plans.due([{...row,locked:true}],tomorrow),null)
+  assert.equal(plans.due([],tomorrow),null)
+  assert.equal(plans.due([{...row,content:'修改后'}],tomorrow).sources[0].content,'修改后')
+  plans.change(row.id,0)
+  assert.equal(plans.due([row],tomorrow),null)
+})

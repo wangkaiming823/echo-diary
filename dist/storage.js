@@ -297,7 +297,7 @@ export class DiaryStore {
     this.cloud = cloud
   }
   async list() {
-    if (!this.cloud && this.name === '访客') await prepareGuestSamples()
+    if (!this.cloud && this.name === '访客' && !globalThis.document?.querySelector?.('meta[name=echo-offline]')) await prepareGuestSamples()
     const records = this.cloud
       ? (await api('records')).records.map(unpack)
       : (await transaction('readonly', (store) => store.getAll())).filter(

@@ -1,6 +1,8 @@
-import { chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
-import {createHighlightHistory,nextDayPlan,showToday,extractedFields} from './journal.js'
-import { mountBuddy } from './buddy.js'
+import { promisesFor, pendingStories, lifeInsights, chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
+import {createHighlightHistory,showToday,extractedFields} from './journal.js'
+import { clubState, updateClub, mountClub, mountWardrobe } from './club.js'
+import { mountLetters } from './letters.js'
+import { mountBuddy, setCloudLook } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
@@ -42,7 +44,8 @@ let panel,
   toastTimer,
   refreshOpenCards,
   disposers = []
-let localName = localStorage.getItem('echo-account') || '访客'
+const offline = !!document.querySelector('meta[name=echo-offline]')
+let localName = localStorage.getItem('echo-account') || (offline ? '我的日记' : '访客')
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const announcedDue = new Set()
 const refinedSnapshots = new WeakMap()
@@ -59,6 +62,7 @@ function readFollowState(key) {
 function finishFollowUp(plan) {
   const key = 'echo-follow/' + scope()
   const {recent = []} = readFollowState(key)
+  if (plan.kind==='appointment') promisesFor(localStorage,scope()).change(plan.id,0)
   if (plan.name) recent.push({name:plan.name, until:Date.now()+7*86400000})
   localStorage.setItem(key, JSON.stringify({
     date:new Date().toLocaleDateString('sv-SE'), id:plan.id, done:true, recent,
@@ -100,6 +104,7 @@ function cleanDialog() {
 }
 function modal(title) {
   cleanDialog()
+  el('modal').scrollTop=0
   el('mb').replaceChildren()
   el('mt').textContent = title
   if (!el('modal').open) el('modal').showModal()
@@ -107,7 +112,115 @@ function modal(title) {
 }
 el('close').onclick = () => el('modal').close()
 el('modal').addEventListener('close', cleanDialog)
+const club = () => clubState(localStorage,scope())
+let expiryTimer
+function applyLook() {
+  clearTimeout(expiryTimer)
+  const state=club()
+  setCloudLook(state.look.id)
+  if (state.plus) {
+    expiryTimer=setTimeout(()=>{
+      applyLook()
+      if (page==='profile' && store) panel?.update?.(rows)
+      if (el('modal').open && el('mb').querySelector('.club-grid,.club-sheet,.lt-box')) openClub()
+    }, Math.max(100,state.until-Date.now()+50))
+  }
+}
+function openLetters(monthly=false) {
+  const area=modal('小云朵来信')
+  mountLetters(area,{
+    rows, plus:club().plus, memory:prefs().memory!==false, monthly,
+    onDetail:row=>{
+      const current=rows.find(r=>r.id===row.id && !r.openAt && inJournal(r))
+      if (current) detail(current)
+      else openLetters()
+    },
+    onPlus:()=>openClub(()=>openLetters(true)),
+  })
+}
+function openWardrobe() {
+  const apply=id=>{
+    try {
+      updateClub(localStorage,scope(),id)
+      applyLook()
+      el('modal').close()
+      tell('小云朵换好啦')
+    } catch (error) { problem(error) }
+  }
+  disposers.push(mountWardrobe(modal('云朵衣橱'),club(),apply,()=>openClub(openWardrobe)))
+}
+function openClub(back) {
+  const currentStore=store
+  const area=modal('回声 Plus')
+  disposers.push(mountClub(area,club(),{
+    onWardrobe:openWardrobe,
+    onLetters:()=>openLetters(true),
+    onReturn:back,
+    trial(){
+      if (!currentStore || currentStore!==store) return
+      try {
+        const state=updateClub(localStorage,scope(),'trial')
+        if (!state.plus) return openClub(back)
+        applyLook()
+        if (page==='profile') panel?.update?.(rows)
+        if (back) back()
+        else openClub()
+        tell('7 天体验已开启，不会扣费')
+      } catch { tell('无法保存体验状态，请检查设备存储空间') }
+    },
+  }))
+}
+
+function todayActions(active) {
+  let saving=false
+  let stampId=null
+  return () => {
+    const saved=rows.find(row=>row.id===stampId && row.content==='此刻的心情是'+moods[row.mood]+'。' &&
+      !row.media?.length && new Date(row.time).toDateString()===new Date().toDateString())
+    return {
+      saved, letters:()=>openLetters(), wardrobe:openWardrobe,
+      capsule:()=>openComposer({mode:'capsule'}),
+      async quick(mood) {
+        if (saving || store!==active) return
+        saving=true
+        try {
+          const row={ id:crypto.randomUUID(), time:Date.now(), mood, content:'此刻的心情是'+moods[mood]+'。', openAt:0, seen:false, media:[] }
+          const added=await active.save({...row,...localEnrichment(row.content)})
+          if(store!==active) return
+          stampId=added.id
+          fetchVersion++
+          rows=[added,...rows.filter(r=>r.id!==added.id)].sort((a,b)=>b.time-a.time)
+          syncUI()
+        } catch (error) { problem(error) }
+        finally { saving=false }
+      },
+      expand() {
+        stampId=null
+        panel?.update?.(rows)
+        detail(saved)
+        el('mb').querySelector('.note-edit')?.click()
+        el('mb').querySelector('textarea')?.select()
+      },
+      async undo() {
+        if (saving || store!==active || !saved || saved.id!==stampId) return
+        saving=true
+        try {
+          await active.remove(saved)
+          if (store!==active) return
+          stampId=null
+          fetchVersion++
+          rows=rows.filter(r=>r.id!==saved.id)
+          syncUI()
+          tell('已撤销这次心情记录')
+        } catch(error) { problem(error) }
+        finally { saving=false }
+      },
+    }
+  }
+}
+
 function appearance() {
+  applyLook()
   const p = prefs()
   document.documentElement.style.fontSize = String(p.size || 16) + 'px'
   document.documentElement.style.fontFamily =
@@ -192,6 +305,30 @@ function noteBody(row) {
   return body
 }
 
+function checkInControl(row) {
+  const plans=promisesFor(localStorage,scope())
+  const wrap=elem('label',undefined,'note-promise')
+  const select=elem('select')
+  function render(){
+    const planned=plans.read().find(v=>v.id===row.id)
+    const label=planned ? new Date(planned.at).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})+' 起回访' : '选时间'
+    select.replaceChildren(new Option(label,'',true,true))
+    for (const n of [1,3,7]) select.add(new Option(n===1?'明天':n+' 天后',n))
+    if (planned) select.add(new Option('取消约定','0'))
+  }
+  render()
+  select.onchange=()=>{
+    if (select.value==='') return
+    try {
+      plans.change(row.id, Number(select.value))
+      panel?.update?.(rows)
+    } catch { tell('约定未保存，请检查设备存储空间') }
+    render()
+  }
+  wrap.append(elem('span','让小云朵再问问我'),select)
+  return wrap
+}
+
 function renderCard(parent, row, onEdit) {
   const active = store
   const area = elem('article', undefined, 'diary-note')
@@ -221,6 +358,8 @@ function renderCard(parent, row, onEdit) {
     area.append(original)
   }
 
+  if (prefs().memory!==false && !isGuestExample(row) && !row.openAt)
+    area.append(checkInControl(row))
   const actions = elem('footer', undefined, 'note-actions')
   const edit = button(row.content ? '编辑原文' : '补写文字', editText)
   edit.className = 'note-edit'
@@ -362,7 +501,11 @@ function syncUI() {
     tell(capsuleDeliveryMessage(count))
   }
 }
+function syncReminders() {
+  globalThis.echoDevice?.schedule(store && prefs().notify ? rows : []).catch(() => tell('系统提醒未更新，请检查通知权限'))
+}
 function armTimer() {
+  syncReminders()
   clearTimeout(wake)
   const next = Math.min(
     ...rows.filter((r) => !openRecord(r)).map((r) => r.openAt),
@@ -407,6 +550,7 @@ async function refresh() {
   syncUI()
 }
 function applySession() {
+  globalThis.echoDevice?.schedule([]).catch(problem)
   announcedDue.clear()
   fetchVersion++
   clearTimeout(wake)
@@ -554,6 +698,7 @@ async function logout() {
   navigate('today')
 }
 async function notifications(enable) {
+  if (globalThis.echoDevice) return globalThis.echoDevice.permission(enable)
   if (!('Notification' in window))
     throw Error('当前浏览器不支持系统通知，回声标签会提醒你')
   const registration = await navigator.serviceWorker?.register('./sw.js')
@@ -617,6 +762,9 @@ function navigate(target) {
   const root = el('view')
   root.replaceChildren()
   el('title').textContent = labels[target]
+  const stamp=el('homeDate')
+  stamp.hidden=target!=='today'||!store
+  stamp.textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
   for (const b of document.querySelectorAll('[data-tab]')) {
     if (b.dataset.tab === target) b.setAttribute('aria-current', 'page')
     else b.removeAttribute('aria-current')
@@ -625,7 +773,7 @@ function navigate(target) {
   if (!store) {
     el('badge').hidden = true
     root.append(
-      button('登录云账号', cloudAuth),
+      ...(offline ? [] : [button('登录云账号', cloudAuth)]),
       button('进入本机日记', localSwitch),
     )
     return
@@ -670,28 +818,51 @@ function navigate(target) {
     },
   }
   if (target==='today') {
+    const actions=todayActions(active)
     let dispose, timer, request
     const key = 'echo-follow/' + scope()
     function update(data) {
       dispose?.()
       request?.abort()
+      request = null
       clearTimeout(timer)
       const now = new Date()
+      el('homeDate').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
       const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
       const enabled = prefs().memory !== false
       const journal = enabled ? journalForMemory(data) : []
-      const plan = nextDayPlan(journal, now)
+      const answered = new Set(journal.map(r=>localStorage.getItem('echo-origin/'+scope()+'/'+r.id)).filter(Boolean))
+      const appointments=promisesFor(localStorage,scope())
+      const planned=new Set(appointments.read().map(v=>v.id))
+      const appointment=enabled && appointments.due(data,now)
+      const stories = pendingStories(journal,now,answered).filter(item=>!planned.has(item.id))
+      const plan = stories[0]
+      const insights = lifeInsights(journal,now).slice(0,4)
+      let insight = insights[0]
+      const showSources = sources => {
+        const area = modal('以前的记录')
+        for (const source of sources) {
+          const stamp = new Date(source.time).toLocaleDateString('zh-CN')
+          const link = button(stamp + '　' + source.content.slice(0,55), () => detail(source))
+          link.className = 'memory-source'
+          area.append(link)
+        }
+      }
       const saved = readFollowState(key)
       const state = saved.date === date || (!saved.date && saved.id === plan?.id) ? saved : {}
       const recent = (saved.recent || []).filter(item => item.until > +now)
       const muted = recent.map(item => item.name)
       const memories = memoryCandidates(journal, now, muted).slice(0, 5)
-      const choices = isGuestExample(journal[0] || {}) && memories.length
-        ? memories : [plan, ...memories].filter(Boolean)
+      const choices = appointment ? [appointment] : [
+        ...stories.filter(item=>!muted.includes(item.name)),
+        ...memories.filter(item=>!planned.has(item.id) && !answered.has(item.id) && !stories.some(story=>story.name===item.name))
+      ]
       const pending = !state.done && !(state.until > +now)
       const current = choices.find(item => item.id === state.id && item.name === state.name)
+      let shown
       const show = selected => {
+        shown = selected
         dispose?.()
         const followUp = selected && {
           ...selected,
@@ -702,24 +873,17 @@ function navigate(target) {
             tell('一小时后再来看看，今天内有效')
           },
           skip: () => { finishFollowUp(selected); update(rows) },
-          recall: selected.sources && (() => {
-            const area = modal('以前的记录')
-            for (const source of selected.sources) {
-              const stamp = new Date(source.time).toLocaleDateString('zh-CN')
-              const link = button(stamp + '　' + source.content.slice(0,55), () => detail(source))
-              link.className = 'memory-source'
-              area.append(link)
-            }
-          }),
+          recall: () => showSources(selected.sources),
         }
-        dispose = showToday(root, data, () => navigate('add'), followUp)
+        dispose = showToday(root, data, () => navigate('add'), followUp,
+          insight && { ...insight, open:()=>showSources(insight.sources) }, actions())
       }
       const display = selected => {
         if (selected) localStorage.setItem(key,JSON.stringify({date,id:selected.id,name:selected.name,recent}))
         show(selected)
       }
       if (!pending || !choices.length) show(null)
-      else if (current || !choices[0].sources || !globalThis.LanguageModel) display(current || choices[0])
+      else if (appointment || current || choices[0].kind === 'pending' || !globalThis.LanguageModel) display(current || choices[0])
       else {
         show(null)
         request = new AbortController()
@@ -728,6 +892,16 @@ function navigate(target) {
         chooseMemory(choices, signal).then(selected => {
           clearTimeout(timeout)
           if (!signal.aborted) display(selected === false ? null : selected || choices[0])
+        })
+      }
+      if (insights.length>1 && globalThis.LanguageModel) {
+        request ??= new AbortController()
+        const {signal}=request
+        chooseMemory(insights,signal,true).then(result=>{
+          if (!signal.aborted && result && result!==insight) {
+            insight=result
+            show(shown)
+          }
         })
       }
       const next = !state.done && state.until > now ? Math.min(midnight, state.until) : +midnight
@@ -743,6 +917,7 @@ function navigate(target) {
       store,
       session,
       prefs: prefs(),
+      offline,
       accountLabel: store.name,
       loginHref:
         session?.authType === 'sites' && !session.user
@@ -758,7 +933,8 @@ function navigate(target) {
           : null,
       beforeSignOut: disconnectPush,
       onError: problem,
-      shareOptions: shared,
+      club, onPlus:()=>openClub(),
+      shareOptions: {...shared,plus:()=>club().plus,onPlus:resume=>openClub(()=>{ el('modal').close(); resume() })},
       onLocalSwitch: localSwitch,
       onAuth: cloudAuth,
       onLogout: logout,
@@ -769,6 +945,7 @@ function navigate(target) {
           prefKey(),
           JSON.stringify({ ...prefs(), ...patch }),
         )
+        if ('notify' in patch) syncReminders()
         appearance()
       },
     })
@@ -829,6 +1006,8 @@ function editor(root,target,active,composerOptions = {}) {
       },
       onDelete: async () => {
         await active.remove(sourceForEdit(record))
+        if(store!==active) return
+        try { promisesFor(localStorage,scope()).change(record.id,0) } catch {}
         rows = rows.filter((r) => r.id !== record.id)
         navigate('echo')
         syncUI()
@@ -846,14 +1025,14 @@ document.querySelectorAll('[data-tab]').forEach(
     }),
 )
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && store) refresh().catch(problem)
+  if (!document.hidden && store) { applyLook(); refresh().catch(problem) }
 })
 setInterval(() => {
   if (!document.hidden && store?.cloud && ['echo', 'calendar'].includes(page))
     refresh().catch(problem)
 }, 45000)
 async function initialize() {
-  session = await api('session').catch(() => null)
+  session = offline ? null : await api('session').catch(() => null)
   if (
     session?.user &&
     new URLSearchParams(location.search).get('cloud') === '1'

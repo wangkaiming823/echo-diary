@@ -1,0 +1,16 @@
+www/
+.sdk/
+harmony/entry/src/main/resources/rawfile/
+**/.hvigor/
+**/oh_modules/
+**/.idea/
+**/build/
+**/local.properties
+*.p12
+*.cer
+*.p7b
+*.jks
+*.keystore
+*.mobileprovision
+*.p8
+*.csr

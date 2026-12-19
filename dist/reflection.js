@@ -1023,6 +1023,148 @@ const palettes = {
     accent: '#59778f',
     light: '#f0f5f9',
   },
+  stars: {
+    name: '星夜',
+    plus: true,
+    background: '#131c36',
+    ink: '#fff8e8',
+    accent: '#ffdfab',
+    light: '#415786',
+    title: '星夜收集册',
+    message: '有些微光，隔了很久才照亮我。',
+    paint: starlight,
+  },
+  sakura: {
+    name: '花信',
+    plus: true,
+    background: '#f6c9c0',
+    ink: '#5a3439',
+    accent: '#954651',
+    light: '#fffbf2',
+    title: '一笺春色',
+    message: '原来，一些寻常的日子也会开花。',
+    paint: blossoms,
+  },
+}
+
+export function canExportTheme(id, plus) {
+  return Object.hasOwn(palettes, id) && (!palettes[id].plus || plus === true)
+}
+
+export function shareCardRows(rows, from, to) {
+  return sortNew(rows.filter(row => {
+    if (!inJournal(row)) return false
+    const key = dateKey(new Date(row.time))
+    return key >= from && key <= to
+  }))
+}
+
+function circle(c, x, y, r, color) {
+  c.beginPath()
+  c.arc(x, y, r, 0, 2 * Math.PI)
+  c.fillStyle = color
+  c.fill()
+}
+
+// Deterministic artwork keeps the preview identical to the saved card.
+function starlight(c) {
+  const sky = c.createLinearGradient(0, 38, 0, 1162)
+  sky.addColorStop(0, '#1e2e55')
+  sky.addColorStop(.46, '#4f6299')
+  sky.addColorStop(.64, '#35456d')
+  sky.addColorStop(1, '#1b2949')
+  c.fillStyle = sky
+  c.fillRect(38, 38, 824, 1124)
+  const glow = c.createRadialGradient(704, 188, 20, 704, 188, 151)
+  glow.addColorStop(0, '#ffe7aa51')
+  glow.addColorStop(1, '#ffefba00')
+  circle(c, 704, 188, 151, glow)
+  for (let i = 0; i < 110; i++) {
+    const x = 56 + (i * 317) % 787, y = 60 + (i * i * 7 + i * 71) % 628
+    if (x > 450 || y > 330) circle(c, x, y, 1 + i % 3 * .6, '#fff2d495')
+  }
+  c.fillStyle = '#ffe6ad'
+  c.beginPath()
+  c.arc(703, 183, 61, -.5 * Math.PI, .98, true)
+  c.bezierCurveTo(671, 240, 654, 155, 703, 122)
+  c.fill()
+  for (const [x,y,r] of [[576,171,10],[780,120,7],[624,298,8],[810,378,11],[510,264,6]]) {
+    c.beginPath()
+    c.moveTo(x, y-r*1.5)
+    c.lineTo(x+r*.27, y-r*.27)
+    c.lineTo(x+r,y)
+    c.lineTo(x+r*.27,y+r*.27)
+    c.lineTo(x,y+r*1.5)
+    c.lineTo(x-r*.27,y+r*.27)
+    c.lineTo(x-r,y)
+    c.lineTo(x-r*.27,y-r*.27)
+    c.fill()
+  }
+  c.fillStyle = '#9395c44d'
+  c.beginPath()
+  c.moveTo(38, 574)
+  c.bezierCurveTo(316, 677, 606, 764, 862, 525)
+  c.lineTo(862, 727)
+  c.lineTo(38, 727)
+  c.fill()
+  c.fillStyle = '#263959'
+  c.beginPath()
+  c.moveTo(38, 645)
+  c.bezierCurveTo(391, 727, 616, 610, 862, 700)
+  c.lineTo(862, 1162)
+  c.lineTo(38, 1162)
+  c.fill()
+}
+
+function blossoms(c) {
+  const wash = c.createLinearGradient(100, 960, 690, 40)
+  wash.addColorStop(0, '#fffaf3')
+  wash.addColorStop(.65, '#fff3e7')
+  wash.addColorStop(1, '#ffddd6')
+  c.fillStyle = wash
+  c.fillRect(38, 38, 824, 1124)
+  circle(c, 707, 197, 108, '#f5ad9a57')
+  c.strokeStyle = '#9c5251'
+  c.lineCap = 'round'
+  for (const [x,y,w] of [[570,221,5],[702,290,3],[631,108,3]]) {
+    c.lineWidth = w
+    c.beginPath()
+    c.moveTo(868,83)
+    c.quadraticCurveTo(764,175,x,y)
+    c.stroke()
+  }
+  function petal(color) {
+    c.fillStyle = color
+    c.beginPath()
+    c.moveTo(0,0)
+    c.bezierCurveTo(-43,-30,-14,-60,0,-39)
+    c.bezierCurveTo(17,-62,39,-26,0,0)
+    c.fill()
+  }
+  for (const [x,y,s] of [[584,217,.66],[630,198,1],[679,129,.72],[734,179,1.15],[711,269,.65],[819,118,1.03],[785,216,.66],[813,1090,.96],[769,1116,.58]]) {
+    c.save()
+    c.translate(x,y)
+    c.scale(s,s)
+    c.rotate(x)
+    for (let i=0;i<5;i++) {
+      c.rotate(Math.PI*2/5)
+      petal(['#f3a1a0','#dc707c','#ffece3'][Math.round(s*10)%3])
+    }
+    circle(c,0,0,7,'#da935f')
+    for(let i=0;i<8;i++) {
+      c.rotate(Math.PI/4)
+      circle(c,0,11,2,'#fff4cd')
+    }
+    c.restore()
+  }
+  for (const [x,y,angle] of [[548,139,-.9],[667,322,1.2],[787,376,.8],[82,559,-.5],[804,795,1.4],[736,1088,-1]]) {
+    c.save()
+    c.translate(x,y)
+    c.scale(.54,.54)
+    c.rotate(angle)
+    petal('#ec93879e')
+    c.restore()
+  }
 }
 function qrStamp(c, value, x, y) {
   const qr = qrcode(0, 'M')
@@ -1068,12 +1210,18 @@ function drawCard(canvas, rows, from, to, theme, quote) {
   c.fillStyle = palette.background
   c.fillRect(0, 0, 900, 1200)
   rounded(c, 38, 38, 824, 1124, 36, palette.light)
+  if (palette.paint) {
+    c.save()
+    c.clip()
+    palette.paint(c)
+    c.restore()
+  }
   c.fillStyle = palette.accent
   c.font = '500 25px sans-serif'
   c.fillText('回 声 日 记', 88, 122)
   c.fillStyle = palette.ink
   c.font = 'bold 60px serif'
-  c.fillText('心情收集册', 82, 240)
+  c.fillText(palette.title || '心情收集册', 82, 240)
   c.font = '25px sans-serif'
   c.fillText(
     `${from.replaceAll('-', '.')}   —   ${to.replaceAll('-', '.')}`,
@@ -1083,8 +1231,8 @@ function drawCard(canvas, rows, from, to, theme, quote) {
   const colors = tally(rows)
   const specimens = rows.slice(0, 24)
   specimens.forEach((row, i) => {
-    const x = 145 + (i % 6) * 121,
-      y = 421 + Math.floor(i / 6) * 83,
+    const x = 145 + (i % 6) * 121 + (palette.plus ? Math.max(0,6-specimens.length)*60.5 : 0),
+      y = 421 + Math.floor(i / 6) * 83 + (palette.plus ? (4-Math.ceil(specimens.length/6))*32 : 0),
       mood = moodOf(row)
     c.save()
     c.translate(x, y)
@@ -1100,7 +1248,7 @@ function drawCard(canvas, rows, from, to, theme, quote) {
   c.font = 'bold 32px sans-serif'
   c.fillText(`${rows.length} 个时刻 · ${colors.length} 种心情`, 88, 755)
   c.font = '30px serif'
-  const line = quote || '把这一刻，留给未来的自己。'
+  const line = quote || palette.message || '把这一刻，留给未来的自己。'
   wrapLine(c, line.replace(/\s+/g, ' '), 710).forEach((str, i) =>
     c.fillText(str, 88, 830 + i * 42),
   )
@@ -1128,22 +1276,38 @@ export function mountShare(root, options = {}) {
     generation = 0,
     dialog = null,
     refreshPreview = null
-  function launch() {
+  function launch(previous) {
     const box = modal('导出心情卡片')
     dialog = box
     const picker = el('section', undefined, 'rf-card-options')
     const from = el('input'),
       to = el('input')
     from.type = to.type = 'date'
-    from.value = dateKey(shiftDay(new Date(), -6))
-    to.value = dateKey(new Date())
+    from.value = previous?.from || dateKey(shiftDay(new Date(), -6))
+    to.value = previous?.to || dateKey(new Date())
     const dates = el('div', undefined, 'rf-card-dates')
     dates.append(control('开始日期', from), control('结束日期', to))
-    const theme = el('select')
+    let theme = previous?.theme || 'paper'
+    const themes = el('div', undefined, 'rf-themes')
+    themes.setAttribute('role','group')
+    themes.setAttribute('aria-label','卡片主题')
+    const unlocked = () => canExportTheme(
+      theme, typeof options.plus === 'function' ? options.plus() : options.plus,
+    )
     for (const [id, p] of Object.entries(palettes)) {
-      const opt = el('option', p.name)
-      opt.value = id
-      theme.append(opt)
+      const opt = action('', () => {
+        theme = id
+        for (const button of themes.children)
+          button.setAttribute('aria-pressed',String(opt === button))
+        paint(false)
+      })
+      opt.setAttribute('aria-label',p.name + (p.plus ? '，会员主题' : ''))
+      opt.setAttribute('aria-pressed',String(id === theme))
+      const swatch = el('i',p.plus ? '✦' : '')
+      swatch.style.background = p.background
+      swatch.style.color = p.ink
+      opt.append(swatch,el('span',p.name))
+      themes.append(opt)
     }
     const hide = el('input')
     hide.type = 'checkbox'
@@ -1162,6 +1326,11 @@ export function mountShare(root, options = {}) {
     status.setAttribute('role', 'status')
     function download() {
       if (!file) return
+      if (!unlocked()) return paint(false)
+      if (globalThis.echoDevice)
+        return globalThis.echoDevice.share(file, file.name).catch(() => {
+          status.textContent = '分享已取消或未完成。'
+        })
       const a = el('a')
       const src = URL.createObjectURL(file)
       a.href = src
@@ -1174,6 +1343,8 @@ export function mountShare(root, options = {}) {
         '分享卡片',
         async () => {
           if (!file) return
+          if (!unlocked()) return paint(false)
+          if (globalThis.echoDevice) return download()
           if (!navigator.canShare?.({ files: [file] })) {
             download()
             status.textContent = '图片已准备下载，可以转发给朋友。'
@@ -1188,23 +1359,23 @@ export function mountShare(root, options = {}) {
         },
         'rf-primary',
       )
+    const upgrade = action('查看会员权益', () => {
+      box.close()
+      options.onPlus?.(()=>launch({theme,from:from.value,to:to.value}))
+    },'rf-primary')
     function paint(autoQuote) {
       const version = ++generation
       file = null
       save.disabled = share.disabled = true
       quoteLabel.hidden = hide.checked
       const valid = from.value && to.value && from.value <= to.value
-      const chosen = valid
-        ? sortNew(
-            rows.filter((r) => {
-              const key = dateKey(new Date(r.time))
-              return inJournal(r) && key >= from.value && key <= to.value
-            }),
-          )
-        : []
+      const chosen = valid ? shareCardRows(rows,from.value,to.value) : []
+      const locked = !unlocked()
+      save.hidden = share.hidden = locked
+      upgrade.hidden = !locked || !options.onPlus
       status.textContent = valid
         ? chosen.length
-          ? ''
+          ? locked ? '会员主题预览，开通后可保存和分享。' : ''
           : '所选日期没有可导出的记录。'
         : '请选择有效的起止日期。'
       canvas.hidden = !chosen.length
@@ -1214,17 +1385,21 @@ export function mountShare(root, options = {}) {
             .find((r) => r.content?.trim())
             ?.content.trim()
             .slice(0, 100) || ''
-      if (!chosen.length) return
+      if (!chosen.length) {
+        canvas.width = 0
+        return
+      }
       drawCard(
         canvas,
         chosen,
         from.value,
         to.value,
-        theme.value,
+        theme,
         hide.checked ? '' : quote.value,
       )
+      if (locked) return
       canvas.toBlob((blob) => {
-        if (version !== generation || !box.open) return
+        if (version !== generation || !box.open || !unlocked()) return
         if (!blob) {
           status.textContent = '图片生成失败，请重试。'
           return
@@ -1235,23 +1410,31 @@ export function mountShare(root, options = {}) {
         save.disabled = share.disabled = false
       }, 'image/png')
     }
-    for (const input of [from, to]) input.onchange = () => paint(true)
-    theme.onchange = () => paint(false)
+    for (const input of [from, to]) input.onchange = () => {
+      hide.checked = true
+      paint(true)
+    }
     hide.onchange = () => paint(false)
     quote.oninput = () => paint(false)
     const actions = el('div', undefined, 'rf-actions')
-    actions.append(save, share)
-    picker.append(dates, control('卡片主题', theme), privacy, quoteLabel)
+    actions.append(save, share, upgrade)
+    picker.append(dates, themes, privacy, quoteLabel)
     box.append(picker, canvas, status, actions)
     box.addEventListener(
       'close',
       () => {
+        if (box !== dialog) return
         generation++
         file = null
+        refreshPreview = null
+        dialog = null
       },
       { once: true },
     )
-    refreshPreview = () => paint(true)
+    refreshPreview = () => {
+      hide.checked = true
+      paint(true)
+    }
     paint(true)
   }
   root.replaceChildren(action('导出心情卡片', launch, 'rf-export'))

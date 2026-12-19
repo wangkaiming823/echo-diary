@@ -670,8 +670,42 @@
 }
 .rf-card-dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 8px;
+}
+.rf-card-dates label {
+  min-width: 0;
+}
+.rf-themes {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 4px;
+  margin: 14px 0 10px;
+}
+.rf-themes button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: .76rem;
+  background: transparent;
+  border-radius: 12px;
+  padding: 4px 0;
+}
+.rf-themes i {
+  width: 36px;
+  height: 26px;
+  border-radius: 9px;
+  border: 1px solid #313f461a;
+  line-height: 24px;
+  font-size: 16px;
+  font-style: normal;
+}
+.rf-themes [aria-pressed="true"] {
+  font-weight: 650;
+}
+.rf-themes [aria-pressed="true"] i {
+  outline: 2px solid var(--accent,#667e6a);
+  outline-offset: 2px;
 }
 .rf-card-options label.rf-check {
   display: flex;
@@ -684,13 +718,22 @@
 }
 .rf-preview {
   display: block;
-  width: min(100%, 305px);
+  width: min(100%, 305px, calc(var(--phone-height) * .34));
   height: auto;
   margin: 12px auto;
   border-radius: 12px;
 }
 .rf-actions {
   justify-content: flex-end;
+  margin-top: 8px;
+}
+.rf-preview + .rf-muted {
+  margin: 6px 0;
+  text-align: center;
+  font-size: .82rem;
+}
+.rf-preview + .rf-muted:empty {
+  display: none;
 }
 .rf-action:disabled,
 .rf-actions :disabled {

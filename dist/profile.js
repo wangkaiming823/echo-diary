@@ -1,3 +1,4 @@
+import { memberRow } from './club.js'
 import { profileIcon } from './vendor/profile-icons.js'
 import { localAISetting } from './local-ai.js'
 import { mountShare } from './reflection.js'
@@ -324,10 +325,16 @@ export function mountProfile(root, options) {
   const backup = button('下载备份', async () => {
     backup.disabled = true
     try {
+      if (globalThis.echoDevice && !window.confirm('备份含有未加密的日记和附件，不包含未到期的胶囊。请只保存到可信位置。继续吗？')) return
       const data = await store.backup()
       const blob = new Blob([JSON.stringify(data)], {
         type: 'application/json',
       })
+      if (globalThis.echoDevice) {
+        await globalThis.echoDevice.share(blob, '回声日记-' + new Date().toISOString().slice(0, 10) + '.json')
+        storageStatus.textContent = '请妥善保管备份文件，里面含有私人日记。'
+        return
+      }
       const link = element('a'),
         url = URL.createObjectURL(blob)
       link.href = url
@@ -426,17 +433,21 @@ export function mountProfile(root, options) {
     )
   } else {
     accounts.append(
-      accountAction('登录云账号', options.loginHref, options.onAuth),
+      ...(options.offline ? [] : [accountAction('登录云账号', options.loginHref, options.onAuth)]),
       button('切换本机账号', options.onLocalSwitch),
     )
   }
   accounts.append(
     accountAction('退出登录', options.logoutHref, options.onLogout),
   )
-  area.append(identity, shareArea, settings, storage, accounts)
+  const membership=element('div')
+  const renderMembership=()=>membership.replaceChildren(memberRow(options.club(),options.onPlus))
+  renderMembership()
+  area.append(identity,membership,shareArea,settings,storage,accounts)
 
   return {
     update(rows) {
+      renderMembership()
       share.update(rows)
     },
     destroy() {

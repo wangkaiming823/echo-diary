@@ -1,3 +1,4 @@
+import {letterArchive} from './letters.js'
 import {inJournal, moods} from './storage.js'
 import {mountBuddy} from './buddy.js'
 import {localThemes} from './enrichment.js'
@@ -5,15 +6,6 @@ export {extractedFields} from './enrichment.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
 const day=t=>new Date(t).toLocaleDateString('sv-SE')
 const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node}
-const suggestions = [
-  ['把目光借给身边的小事吧☁️','抬头看天','急着赶路','下一次出门，看看天是什么颜色。'],
-  ['让想念顺着一句问候抵达吧💌','发条问候','反复斟酌','给想起的朋友发句「刚想到你」。'],
-  ['在今日的热爱中生根发芽吧🌱','单曲循环','一心多用','挑一首最近喜欢的歌，从头听到尾。'],
-  ['慢一点，风景会自己走过来🍃','绕路散步','填满日程','回家时走一条不常走的小路。'],
-  ['每一点小进展都在悄悄开花🌼','为自己鼓掌','比较进度','写下今天终于弄懂的一件事。'],
-  ['换个角度，今天也有新滋味🍊','尝点新鲜','匆匆吃饭','找个靠窗的位置，认真吃一顿饭。'],
-  ['让身体也松一口气吧☀️','伸个懒腰','久坐不动','等水烧开的间隙，轻轻活动一下肩膀。']
-];
 function sentences(content) {
   return (content.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) || []).map(s => s.trim()).filter(Boolean);
 }
@@ -43,53 +35,119 @@ export function nextDayPlan(rows, now = new Date()) {
   return null
 }
 
-export function showToday(root,rows,compose,followUp) {
-  const $=id=>root.querySelector("#"+id);
-  const now = new Date();
-  const serial = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) / 86400000;
-  const [line,good,avoid,action] = suggestions[serial % suggestions.length];
-  const entries = rows.filter(r=>inJournal(r)&&day(r.time)===day(now));
-  root.innerHTML = '<div class="today-page"><article class="almanac"><div class="dateline"><span id="monthStamp"></span><span>今日宜忌</span></div><div class="dateart"><strong id="dayStamp"></strong><i class="sun" aria-hidden="true"></i></div><h2 id="reminder"></h2><div class="omens"><span><b>宜</b>'+good+'</span><span><b>忌</b>'+avoid+'</span></div></article><section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p><button class="primary" id="recordToday"></button></section><section class="suggestion"><h3>今日冒险</h3><p id="action"></p></section></div>';
-  $('monthStamp').textContent = now.toLocaleDateString('zh-CN',{month:'long',weekday:'long'});
-  $('dayStamp').textContent = String(now.getDate()).padStart(2,'0');
-  $('reminder').textContent=line;
-  $('action').textContent=action;
-  $('dailyHeading').textContent=entries.length ? faces[entries[0].mood]+' '+moods[entries[0].mood] : '今天过得怎么样？';
-  $('dailyNote').textContent=entries.length ? '今天已经有'+entries.length+'个值得记录的瞬间，再说点什么吧' : '点一下加号，说说今天印象最深的事。';
-  $('recordToday').textContent=entries.length ? '＋ 再记一条' : '＋ 记录今日心情';
-  if (followUp) {
-    $('dailyHeading').textContent = followUp.question
-    $('dailyNote').hidden = !followUp.recall
-    if (followUp.recall) {
-      const recall = text('button', '回看相关日记 ›')
-      recall.className = 'follow-recall'
-      recall.onclick = followUp.recall
-      $('dailyNote').replaceChildren(recall)
-    }
-    $('recordToday').textContent = '告诉小云朵'
-    for (const [label, handler] of [['晚点再说', followUp.later], ['跳过', followUp.skip]]) {
-      const button = text('button', label)
-      button.className = 'follow-action'
-      button.onclick = handler
-      $('recordToday').parentElement.append(button)
+const palette=['#a9dadd','#ffda7c','#bbdca6','#b6c9ec','#d5c0ee','#e0d4bb']
+function stamp(mood) {
+  const mouth=['M15 23q5 4 10 0','M13 21q7 12 14 0Z','M17 22a3 3 0 1 0 6 0a3 3 0 1 0 -6 0','M15 26q5-5 10 0','M14 24q2-3 4 0t4 0t4 0','M16 24h8'][mood]
+  const eyes=['M12 17q2 2 4 0m8 0q2 2 4 0','M11 17q3-5 6 0m6 0q3-5 6 0','M14 15v3m12-3v3','M13 17v2m14-2v2M11 13l4-2m10 0l4 2','M13 15v4m14-4v4M11 12l4-2m10 0l4 2','M11 17h6m6 0h6'][mood]
+  return `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M2 21C0 9 10 2 20 2S39 8 38 21 29 38 19 38 3 34 2 21Z" fill="${palette[mood]}"/><path d="${eyes} ${mouth}" stroke="#39483e" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path stroke="#ed9076" opacity=".65" stroke-width="3" stroke-linecap="round" d="M8 22h2m20 0h2"/></svg>`
+}
+
+export function weekMarks(rows,now) {
+  const { entries,sample }=letterArchive(rows,now)
+  const byDay=new Map(entries.map(row=>[day(row.time),row.mood]))
+  const marks=Array.from({length:7},(_,i)=>{
+    const date=new Date(now)
+    date.setDate(date.getDate()+i-6)
+    return { date, mood:byDay.get(day(date)) }
+  })
+  return { marks,sample,days:marks.filter(m=>m.mood!==undefined).length }
+}
+
+const meadow=`<svg class="meadow" viewBox="0 0 360 168" preserveAspectRatio="none" aria-hidden="true">
+  <g class="sky-day"><circle cx="289" cy="52" r="30" fill="#fff8d9"/><circle cx="289" cy="52" r="22" fill="#ffdb87"/>
+  <path d="M25 50q8-7 14 0 4-11 14-4m0-18q6-4 10 2 5-8 10-6" fill="none" stroke="#89a79d" stroke-width="2.2" stroke-linecap="round"/></g>
+  <g class="sky-night" fill="#ffedbc">
+    <path d="M291 24a24 24 0 1 0 23 35 25 25 0 0 1-23-35"/>
+    <path d="M86 51l2 7 6 1-6 2-2 7-2-7-6-2 6-1ZM320 78l2 6 5 1-5 2-2 5-2-5-5-2 5-1ZM47 82l2 4 5 2-5 1-2 5-1-5-4-1 4-2ZM241 18l2 4 4 1-4 2-2 4-1-4-5-2 5-1Z"/>
+    <circle cx="109" cy="22" r="2"/><circle cx="21" cy="58" r="1.6"/><circle cx="240" cy="73" r="1.8"/><circle cx="334" cy="26" r="2.4"/><circle cx="84" cy="97" r="1.8"/><circle cx="276" cy="89" r="1.5"/>
+  </g>
+  <g class="sky-petals" fill="#e99493"><path d="M72 71q-4-10 9-12-1 10-9 12M29 86q10-5 13 6-9 3-13-6M319 78q-6-12 7-13 2 11-7 13M99 22q12-3 13 7-12 0-13-7M249 87q13-5 16 4-11 4-16-4M267 17q-1 12-12 12 3-13 12-12"/></g>
+  <path d="M0 109Q52 81 165 123T360 87V168H0" fill="var(--hill0,#cfdfbd)"/>
+  <path d="M0 142Q84 154 167 124T360 117V168H0" fill="var(--hill1,#b4d1b5)"/>
+  <path d="M0 129Q36 103 130 137T360 139V168H0" fill="var(--hill2,#98bfa2)"/>
+  <path d="M157 139C246 141 201 154 240 168H117C131 154 205 149 157 139" fill="var(--hill3,#f7edc8)"/>
+  <g fill="none" stroke="#608566" stroke-width="2" stroke-linecap="round"><path d="M39 148l-3-13m3 13l5-7m269 12l1-15m-1 15l-6-8M66 161l3-6m-3 6l-2-5m205-15 3-6m-3 6-3-5"/></g>
+  <g fill="#fff9e9"><circle cx="36" cy="133" r="6"/><circle cx="314" cy="136" r="5"/><circle cx="286" cy="156" r="3"/><circle cx="82" cy="134" r="2"/></g>
+  <g fill="#f7c36d"><circle cx="36" cy="133" r="2.7"/><circle cx="314" cy="136" r="2.2"/><circle cx="103" cy="147" r="3"/><circle cx="26" cy="158" r="3"/></g>
+</svg>`
+
+export function showToday(root,rows,compose,followUp,insight,actions) {
+  const $=id=>root.querySelector('#'+id)
+  const now=new Date()
+  const {marks,days,sample}=weekMarks(rows,now)
+  const latest=marks.at(-1).mood
+  root.innerHTML=`<div class="today-page">
+    <section class="cloud-scene">${meadow}<button class="today-buddy" id="todayBuddy" aria-label="和小云朵说说话"></button>
+    <button id="changeLook" aria-label="给小云朵换装"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 7a2.4 2.4 0 1 1 3 2.4L12 10v2m0 0 9 5v2H3v-2Z"/></svg>换装</button></section>
+    <section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p>
+      <div id="moodStrip" aria-label="轻点表情记下心情"></div>
+      <div class="write-actions"><button class="primary" id="recordToday"></button><button id="sealToday">寄给未来</button></div>
+      <div id="followControls"></div>
+    </section>
+    <button class="week-mail" id="readWeek"><span class="week-top"><strong>小云朵来信</strong><span id="weekHint"></span></span><span id="weekMarks"></span></button>
+  </div>`
+  const host=$('todayBuddy')
+  const buddy=mountBuddy(host)
+  buddy.setMood(latest)
+  host.onclick=$('recordToday').onclick=followUp ? followUp.answer : compose
+  $('changeLook').onclick=actions.wardrobe
+  $('sealToday').onclick=actions.capsule
+  $('dailyHeading').textContent=followUp?.question || (latest===undefined ? '此刻，你的心情是什么颜色？' : '现在的你，感觉怎么样？')
+  $('dailyNote').textContent='轻点表情，记下这一刻'
+  $('recordToday').textContent=followUp ? '告诉小云朵' : '说说今天'
+  if(followUp) {
+    for(const [label,handler] of [['回看原文',followUp.recall],['晚点再说',followUp.later],['跳过',followUp.skip]]) {
+      const b=text('button',label)
+      b.className=handler===followUp.recall?'follow-recall':'follow-action'
+      b.onclick=handler
+      $('followControls').append(b)
     }
   }
-  const record = followUp ? followUp.answer : compose
-  $('recordToday').onclick=record;
-  // 陪伴云朵是今天页的视觉中心：显示今天最后一条的心情（用户手选），点它和点「记录今日心情」一样。
-  // 宜忌留在自己的卡片里，气泡只时不时提示可以点。
-  const host=document.createElement('div');
-  host.className='today-buddy'; host.id='todayBuddy';
-  host.setAttribute('role','button'); host.tabIndex=0;
-  host.setAttribute('aria-label',$('recordToday').textContent.replace(/^＋\s*/,''));
-  const buddy=mountBuddy(host);
-  const latest=entries.reduce((a,b)=>!a||b.time>a.time?b:a,null);
-  buddy.setMood(latest ? latest.mood : null);
-  buddy.say(followUp ? '我还记得呢' : '点我记一条');
-  host.onclick=record;
-  host.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();record()}};
-  root.querySelector('.today-page').prepend(host);
-  if (followUp) host.after($('dailyHeading').parentElement)
+  const strip=$('moodStrip')
+  moods.forEach((name,i)=>{
+    const b=text('button','')
+    b.setAttribute('aria-label','记下'+name)
+    b.innerHTML=stamp(i)
+    b.append(text('span',name))
+    b.onclick=async()=>{
+      for(const item of strip.children) item.disabled=true
+      buddy.setMood(i)
+      try { await actions.quick(i) }
+      finally {
+        if (strip.isConnected) {
+          buddy.setMood(latest)
+          for(const item of strip.children) item.disabled=false
+        }
+      }
+    }
+    strip.append(b)
+  })
+  if(actions.saved) {
+    buddy.setState('saved',650)
+    const undo=text('button','撤销')
+    undo.onclick=actions.undo
+    const open=text('button','补写一句')
+    open.onclick=actions.expand
+    $('dailyNote').replaceChildren(text('span','已记下「'+moods[actions.saved.mood]+'」'),open,undo)
+    $('dailyNote').setAttribute('role','status')
+  }
+  $('readWeek').onclick=actions.letters
+  $('weekHint').textContent=(sample?'示例 · ':'')+(days?'近 7 天记了 '+days+' 天　›':'记一次，就有回信　›')
+  for(const {date,mood} of marks) {
+    const node=text('span','')
+    if(mood!==undefined) node.innerHTML=stamp(mood)
+    else node.append(text('i',''))
+    node.append(text('small',day(date)===day(now)?'今':'日一二三四五六'[date.getDay()]))
+    node.setAttribute('aria-label',date.toLocaleDateString('zh-CN')+' '+(moods[mood]||'未记录'))
+    $('weekMarks').append(node)
+  }
+  if (insight) {
+    const card = text('button','')
+    card.className = 'cloud-insight'
+    card.append(text('strong','小云朵的发现'),text('span',insight.text),text('small','看看这些日记 ›'))
+    card.onclick=insight.open
+    root.querySelector('.today-page').append(card)
+  }
   return () => buddy.destroy()
 }
 // Freeze the ranking inputs for this visit. Viewing a card affects the next visit,
