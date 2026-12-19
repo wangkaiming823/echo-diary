@@ -1,5 +1,7 @@
 import { cloudLooks, mountBuddy } from './buddy.js'
 
+import { rewardState } from './rewards.js'
+
 // Device-only beta access. A paid release needs validated store entitlements.
 const duration = 7 * 86400000
 export function clubState(storage, scope, now = Date.now()) {
@@ -10,18 +12,19 @@ export function clubState(storage, scope, now = Date.now()) {
   const used = Number.isSafeInteger(start) && start > 0
   const until = used ? start + duration : 0
   const plus = used && now >= start && now < until
-  const look = cloudLooks.find(x=>x.id===stored?.look && (!x.plus || plus)) || cloudLooks[0]
-  return { plus, used, until, look, key }
+  const {days}=rewardState(storage,scope,now)
+  const look = cloudLooks.find(x=>x.id===stored?.look && (!x.plus || plus) && days>=(x.days||0)) || cloudLooks[0]
+  return { plus, used, until, look, key, days }
 }
 
 export function updateClub(storage, scope, action, now = Date.now()) {
-  const {used, plus, key, look, until} = clubState(storage, scope, now)
+  const {used, plus, key, look, until, days} = clubState(storage, scope, now)
   const next = { look: look.id, trial: used ? until-duration : null }
   if (action === 'trial') {
     if (!used) next.trial = now
-  } else if (cloudLooks.some(x=>x.id===action && (!x.plus || plus))) {
+  } else if (cloudLooks.some(x=>x.id===action && (!x.plus || plus) && days>=(x.days||0))) {
     next.look = action
-  } else throw Error('这款装扮需要回声 Plus')
+  } else throw Error('请先解锁这款装扮')
   storage.setItem(key, JSON.stringify(next))
   return clubState(storage, scope, now)
 }
@@ -47,19 +50,20 @@ export function memberRow({plus,used},open) {
   return row
 }
 
-export function mountWardrobe(root,state,apply,onPlus) {
+export function mountWardrobe(root,state,apply,onPlus,onCheckIn) {
   const grid=node('div','club-grid')
   const buddies=[]
   for (const look of cloudLooks) {
     const locked=look.plus && !state.plus
-    const card=button('club-item','',()=>locked ? onPlus(look) : apply(look.id))
+    const needsDays=state.days<(look.days||0)
+    const card=button('club-item','',()=>needsDays ? onCheckIn() : locked ? onPlus(look) : apply(look.id))
     const selected=state.look.id===look.id
     card.dataset.lookPreview=look.id
     card.setAttribute('aria-pressed',String(selected))
     const host=node('div','club-thumbnail')
     const buddy=mountBuddy(host)
     buddies.push(buddy)
-    card.append(host,node('strong','',look.name),node('small','',selected?'穿戴中':locked?'Plus · 查看权益':'换上'))
+    card.append(host,node('strong','',look.name),node('small','',selected?'穿戴中':needsDays?'签到 '+look.days+' 天解锁':locked?'Plus · 查看权益':'换上'))
     grid.append(card)
   }
   root.append(grid)

@@ -1,0 +1,38 @@
+.sponsor-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  border-radius: 16px;
+  background: radial-gradient(circle at 95% 15%, #eee5ca, transparent 44%), #f3ede3;
+  color: #514b40;
+}
+.sponsor-message {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 10px;
+  padding: 14px 0 14px 16px;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sponsor-message small {
+  border: 1px solid #c9bda6;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: .69rem;
+  color: #695e4c;
+}
+.sponsor-message strong { font-size: .91rem; }
+.sponsor-message span { grid-column: 1 / -1; font-size: .82rem; }
+:is(a, button).sponsor-message span::after { content: ' ›'; }
+.sponsor-hide {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: #75694e;
+  font-size: 1.25rem;
+}

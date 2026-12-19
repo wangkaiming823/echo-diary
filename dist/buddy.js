@@ -8,6 +8,8 @@ export const cloudLooks = [
   { id: 'sprout', name: '小芽', plus: false },
   { id: 'night', name: '星星睡帽', plus: true },
   { id: 'bloom', name: '春日花冠', plus: true },
+  { id: 'cat', name: '橘猫耳朵', plus: false, days: 1 },
+  { id: 'bear', name: '蜂蜜小熊', plus: false, days: 10 },
 ]
 
 export function setCloudLook(id) {
@@ -49,6 +51,29 @@ const LOOKS = `<g class="bd-accessories">
     ${flower(56,29,'#f5a4a6')}
     ${flower(84,28,'#f5a4a6')}
     ${flower(70,24,'#fff7e3')}
+  </g>
+  <g class="bd-cat">
+    <path fill="#f6ad62" d="M34 45Q25 13 33 9Q38 6 56 23Q70 18 84 23Q102 6 107 9Q115 13 106 45L96 48Q90 36 79 36Q73 36 70 40Q67 36 61 36Q50 36 44 48Z"/>
+    <path fill="#f69789" stroke-width="1.45" d="M38 35Q33 15 38 18L48 27Q43 29 38 35ZM102 35Q107 15 102 18L92 27Q97 29 102 35Z"/>
+    <path fill="#bd692f" stroke="none" d="M60 23L64 22Q66 35 60 23ZM67 21H73Q70 42 67 21ZM76 22L80 23Q74 35 76 22Z"/>
+    <path fill="none" stroke-width="1.7" d="M42 76L32 73M41 80L30 81M98 76L108 73M99 80L110 81"/>
+  </g>
+  <g class="bd-bear">
+    <g fill="#c7854d" stroke-width="2.3">
+      <circle cx="44" cy="25" r="15"/><circle cx="96" cy="25" r="15"/>
+    </g>
+    <g fill="#ffe1ab" stroke-width="1.4">
+      <circle cx="44" cy="25" r="8"/><circle cx="96" cy="25" r="8"/>
+    </g>
+    <path fill="#e6ac67" d="M37 45Q41 17 70 17Q99 17 103 45L96 47Q89 32 70 32Q51 32 44 47Z"/>
+    <path fill="#ffcd4e" stroke-width="1.65" d="M50 25Q68 9 90 24Q91 30 86 30Q80 29 81 37Q81 44 76 43Q72 43 72 37Q72 31 67 32Q56 36 56 29Q49 32 50 25Z"/>
+    <path fill="none" stroke="#fff7ce" stroke-width="2.2" d="M62 23Q67 21 71 22"/>
+    <g stroke-width="1.6">
+      <path fill="#fffdf1" d="M98 37Q94 25 101 27Q105 28 102 34Q112 29 109 36Q107 40 98 37Z"/>
+      <path fill="#ffdc63" d="M94 35C102 31 110 40 106 45C101 51 89 46 90 40Q90 37 94 35Z"/>
+      <path fill="none" stroke-width="3" d="M101 36L97 46"/>
+      <circle cx="94" cy="40" r="1.2" stroke="none" fill="var(--bd-ink)"/>
+    </g>
   </g>
 </g>`
 const MOUTHS = {
