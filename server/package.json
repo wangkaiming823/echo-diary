@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node main.js",
+    "rewards:drill": "node rehearse-rewards.js",
     "test": "node --test test/*.test.js"
   }
 }

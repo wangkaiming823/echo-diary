@@ -12,10 +12,18 @@ const lifetimeFen = 100
 const channels = ['wechat', 'alipay']
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-export function createRewardLedger(db, { resolveSubject, merchants = {}, clock = Date.now } = {}) {
+export function createRewardLedger(db, {
+  resolveSubject, merchants = {}, clock = Date.now, budgetFen = 0,
+} = {}) {
   check(typeof resolveSubject === 'function', '需要可信的身份验证服务', 503)
+  check(Number.isSafeInteger(budgetFen) && budgetFen >= 0 && budgetFen % lifetimeFen === 0,
+    '请按整元设置奖励预算，单位为分')
   db.exec(`
     PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS reward_budget (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      ceilingFen INTEGER NOT NULL CHECK(ceilingFen > 0 AND ceilingFen % 100 = 0)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS daily_rewards (
       subject TEXT NOT NULL,
       day TEXT NOT NULL,
@@ -54,6 +62,18 @@ export function createRewardLedger(db, { resolveSubject, merchants = {}, clock =
     check(typeof id === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(id), '请先完成身份验证', 403)
     return id
   }
+  // The first stamp is a promise of the full lifetime amount. Count even
+  // inactive and paid participants. Failed payouts never free a campaign slot.
+  const capacity = db.prepare('SELECT COUNT(DISTINCT subject) AS participants FROM daily_rewards')
+  const ceiling = db.prepare('SELECT ceilingFen FROM reward_budget WHERE id = 1')
+  if (budgetFen) transaction(() => {
+    db.prepare('INSERT OR IGNORE INTO reward_budget VALUES (1, ?)').run(budgetFen)
+    check(ceiling.get().ceilingFen === budgetFen, '预算与已登记的总额度不一致', 409)
+    check(capacity.get().participants * lifetimeFen <= budgetFen, '预算不足以覆盖已参与用户', 409)
+  })
+  function requireBudget() {
+    check(budgetFen && ceiling.get()?.ceilingFen === budgetFen, '真实奖励活动未启用', 503)
+  }
   const totals = db.prepare(`
     SELECT COUNT(*) AS days, COUNT(*) FILTER (WHERE day=?) AS today
     FROM daily_rewards WHERE subject=?
@@ -78,6 +98,34 @@ export function createRewardLedger(db, { resolveSubject, merchants = {}, clock =
   const replay = db.prepare(`SELECT ${fields} FROM reward_withdrawals WHERE subject=? AND requestKey=?`)
   const byId = db.prepare(`SELECT ${fields} FROM reward_withdrawals WHERE id=?`)
   return {
+    // Internal operations only. Exclude participant IDs, sessions and wallet data.
+    report() {
+      return transaction(() => {
+        const { participants } = capacity.get()
+        const reservedFen = lifetimeFen * participants
+        const ceilingFen = ceiling.get()?.ceilingFen ?? 0
+        const { stamps } = db.prepare('SELECT COUNT(*) AS stamps FROM daily_rewards').get()
+        const { paidFen, pendingFen, failedAttempts } = db.prepare(`
+          SELECT COALESCE(SUM(amountFen) FILTER (WHERE status='paid'),0) AS paidFen,
+                 COALESCE(SUM(amountFen) FILTER (WHERE status='pending'),0) AS pendingFen,
+                 COUNT(*) FILTER (WHERE status='failed') AS failedAttempts
+          FROM reward_withdrawals
+        `).get()
+        return {
+          enabled: budgetFen > 0 && ceilingFen === budgetFen,
+          ceilingFen, participants, reservedFen, unallocatedFen: ceilingFen - reservedFen,
+          earnedFen: stamps * dailyFen, pendingFen, paidFen, failedAttempts,
+        }
+      }, false)
+    },
+    // A timeout is a reason to query the original order, never to resubmit it.
+    pendingForReconciliation(minAgeMs = 0) {
+      check(Number.isSafeInteger(minAgeMs) && minAgeMs >= 0, '无效的待查时长')
+      return db.prepare(`
+        SELECT id,channel,amountFen,createdAt FROM reward_withdrawals
+        WHERE status='pending' AND createdAt <= ? ORDER BY createdAt, id
+      `).all(clock() - minAgeMs).map(row => ({ ...row }))
+    },
     balance(session) {
       const id = person(session)
       return transaction(() => summary(id, shanghai.format(clock())), false)
@@ -88,6 +136,10 @@ export function createRewardLedger(db, { resolveSubject, merchants = {}, clock =
         const day = shanghai.format(clock())
         const before = summary(id, day)
         if (before.checkedIn || before.earnedFen >= lifetimeFen) return { ...before, addedFen: 0 }
+        requireBudget()
+        if (!before.days) {
+          check(capacity.get().participants < budgetFen / lifetimeFen, '本次活动名额已满', 409)
+        }
         db.prepare('INSERT INTO daily_rewards(subject,day) VALUES (?,?)').run(id, day)
         return { ...summary(id, day), addedFen: dailyFen }
       })
@@ -104,6 +156,7 @@ export function createRewardLedger(db, { resolveSubject, merchants = {}, clock =
           check(old.channel === channel, '请求编号已用于其他渠道', 409)
           return old
         }
+        requireBudget()
         const merchant = Object.hasOwn(merchants, channel) && merchants[channel]
         check(merchant?.enabled === true && typeof merchant.merchantId === 'string' &&
           merchant.merchantId.trim(), '该渠道尚未开通提现', 503)
