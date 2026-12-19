@@ -1,3 +1,4 @@
+import { memberRow } from './club.js'
 import { profileIcon } from './vendor/profile-icons.js'
 import { localAISetting } from './local-ai.js'
 import { mountShare } from './reflection.js'
@@ -439,10 +440,14 @@ export function mountProfile(root, options) {
   accounts.append(
     accountAction('退出登录', options.logoutHref, options.onLogout),
   )
-  area.append(identity, shareArea, settings, storage, accounts)
+  const membership=element('div')
+  const renderMembership=()=>membership.replaceChildren(memberRow(options.club(),options.onPlus))
+  renderMembership()
+  area.append(identity,membership,shareArea,settings,storage,accounts)
 
   return {
     update(rows) {
+      renderMembership()
       share.update(rows)
     },
     destroy() {

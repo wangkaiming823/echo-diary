@@ -73,3 +73,25 @@ test('follow up after the planned day, stop when resolved, answered or private',
     assert.deepEqual(memoryCandidates([plan,note(1,content)],now),[])
   }
 })
+
+import { promisesFor } from '../../dist/memory.js'
+
+test('scheduled check-ins use local midnight, stay scoped and read the current record only',()=>{
+  const data=new Map()
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
+  const plans=promisesFor(storage,'device/me')
+  const row=note(0,'一件小事')
+  plans.change(row.id,3,now)
+  const tomorrow=new Date(2026,11,16)
+  assert.equal(plans.due([row],tomorrow),null)
+  plans.change(row.id,1,now)
+  assert.equal(plans.read().length,1)
+  assert.ok(!JSON.stringify([...data.values()]).includes(row.content))
+  assert.equal(promisesFor(storage,'cloud/me').due([row],tomorrow),null)
+  assert.equal(plans.due([{...row,openAt:1,seen:true}],tomorrow),null)
+  assert.equal(plans.due([{...row,locked:true}],tomorrow),null)
+  assert.equal(plans.due([],tomorrow),null)
+  assert.equal(plans.due([{...row,content:'修改后'}],tomorrow).sources[0].content,'修改后')
+  plans.change(row.id,0)
+  assert.equal(plans.due([row],tomorrow),null)
+})

@@ -1,0 +1,111 @@
+.lt-box {
+  --lt-ink: #3e554a;
+  margin: 10px -4px 0;
+}
+.lt-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  background: #ebece4;
+  border-radius: 24px;
+  padding: 3px;
+}
+.lt-tabs button {
+  min-height: 38px;
+  background: transparent;
+  color: #5d675f;
+  font-size: .87rem;
+  border-radius: 21px;
+  padding: 5px;
+}
+.lt-tabs button[aria-pressed=true] {
+  background: #fffefa;
+  box-shadow: 0 1px 4px #213d2010;
+  font-weight: 600;
+  color: var(--lt-ink);
+}
+.lt-range, .lt-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: .8rem;
+  color: #61675e;
+  gap: 4px;
+}
+.lt-range {
+  min-height: 48px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.lt-range button {
+  font-size: 1.5rem;
+  line-height: 1;
+  height: 40px;
+  width: 40px;
+  background: transparent;
+  padding: 0;
+}
+.lt-range button:disabled { opacity: .28 }
+.lt-paper {
+  color: #453f37;
+  border-radius: 6px 6px 14px 14px;
+  background:
+    repeating-linear-gradient(120deg,#97aea3 0 10px,transparent 10px 15px,#e2a58c 15px 25px,transparent 25px 30px) top/100% 5px no-repeat,
+    linear-gradient(165deg,#fffdf6,#fff7e9);
+  border: 1px solid #e9e0ce;
+  box-shadow: 0 4px 10px #32241208;
+  font-family: 'Songti SC','Noto Serif CJK SC',serif;
+  padding: 20px 18px 15px;
+  line-height: 1.85;
+  font-size: .98rem;
+}
+.lt-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.lt-paper h3 {
+  margin: 0;
+  font-size: 1.24rem;
+  letter-spacing: .12em;
+  color: var(--lt-ink);
+}
+.lt-paper p { margin: .72em 0 0 }
+.lt-paper blockquote {
+  margin: .65em 0;
+  padding: .3em 0 .3em .85em;
+  border-left: 2px solid #bdcbb4;
+  color: #526354;
+  overflow-wrap: anywhere;
+}
+.lt-paper footer {
+  text-align: right;
+  margin-top: .55em;
+  letter-spacing: .15em;
+  color: var(--lt-ink);
+}
+.lt-stamp {
+  background: #c5dfdb;
+  font: 11px/1.35 sans-serif;
+  color: #3c5046;
+  text-align: center;
+  letter-spacing: .16em;
+  border: 3px dotted #fffaf0;
+  outline: 1px solid #544b3326;
+  width: 53px;
+  padding-bottom: 4px;
+  transform: rotate(7deg);
+}
+.lt-stamp svg { width: 100%; display: block }
+.lt-stamp[data-mood="1"] { background: #f6de98 }
+.lt-stamp[data-mood="2"] { background: #c7dfb7 }
+.lt-stamp[data-mood="3"] { background: #c1d0eb }
+.lt-stamp[data-mood="4"] { background: #dfcaea }
+.lt-stamp[data-mood="5"] { background: #ddd4bf }
+.lt-sources { margin-top: 12px }
+.lt-sources small { font-size: inherit; margin-right: auto }
+.lt-sources button {
+  min-height: 40px;
+  background: #edf0e8;
+  color: var(--lt-ink);
+  padding: 5px 10px;
+}

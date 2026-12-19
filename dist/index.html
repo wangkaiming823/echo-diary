@@ -12,23 +12,25 @@
     <link rel="stylesheet" href="./compose.css" />
     <link rel="stylesheet" href="./reflection.css" />
     <link rel="stylesheet" href="./density.css" />
+    <link rel="stylesheet" href="./club.css" />
+    <link rel="stylesheet" href="./letters.css" />
   </head>
   <body>
     <div class="phone-frame">
       <main>
         <header class="app-head">
-          <h1 id="title">今天</h1>
+          <h1 id="title">今天</h1><span id="homeDate" hidden></span>
         </header>
         <div id="view"><p>正在打开日记…</p></div>
       </main>
       <nav class="dock" aria-label="主导航">
-        <button data-tab="today"><b>☻</b><span>今天</span></button>
+        <button data-tab="today"><b><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 10v1m8-1v1m-8 4q4 4 8 0"/></svg></b><span>今天</span></button>
         <button data-tab="echo">
-          <b>♧</b><span>回声</span><em id="badge" hidden></em>
+          <b><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2m8-6-4-4a2.6 2.6 0 0 1 4-3 2.6 2.6 0 0 1 4 3Z"/></svg></b><span>回声</span><em id="badge" hidden></em>
         </button>
         <button data-tab="add" class="plus" aria-label="添加记录">＋</button>
-        <button data-tab="calendar"><b>▦</b><span>日历</span></button>
-        <button data-tab="profile"><b>♙</b><span>我的</span></button>
+        <button data-tab="calendar"><b><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 2v5m10-5v5M3 10h18M8 14h.2m4 0h.2m4 0h.2M8 17h.2m4 0h.2"/></svg></b><span>日历</span></button>
+        <button data-tab="profile"><b><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM3 21c0-9 18-9 18 0Z"/></svg></b><span>我的</span></button>
       </nav>
       <div id="toast" role="status" hidden></div>
     </div>

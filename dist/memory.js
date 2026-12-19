@@ -144,3 +144,29 @@ export function pendingStories(rows, now=new Date(), answered=new Set()) {
   }
   return [...found.values()]
 }
+
+// Explicit follow-ups stay on this device. Keep no second copy of a diary.
+export function promisesFor(storage,scope) {
+  const key='echo-check-in/'+scope
+  function read(){
+    try {
+      const values=JSON.parse(storage.getItem(key))
+      return Array.isArray(values) ? values.filter(v=>typeof v?.id==='string' && Number.isFinite(v.at)) : []
+    } catch { return [] }
+  }
+  function change(id,days,now=new Date()){
+    if (![0,1,3,7].includes(days)) throw Error('请选择约定时间')
+    const next=read().filter(v=>v.id!==id)
+    if (days) next.push({id,at:+new Date(now.getFullYear(),now.getMonth(),now.getDate()+days)})
+    storage.setItem(key,JSON.stringify(next))
+  }
+  function due(rows,now=new Date()){
+    const notes=new Map(rows.filter(r=>!r.openAt && inJournal(r) && !isGuestExample(r)).map(r=>[r.id,r]))
+    const item=read().filter(v=>v.at<=+now && notes.has(v.id)).sort((a,b)=>a.at-b.at)[0]
+    if (!item) return null
+    const source=notes.get(item.id)
+    const when=new Date(source.time).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})
+    return {id:item.id,kind:'appointment',question:'还记得 '+when+' 的约定吗？那件事后来怎么样了？', sources:[source]}
+  }
+  return {read,change,due}
+}
