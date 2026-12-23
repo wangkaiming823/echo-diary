@@ -19,6 +19,7 @@ function worker(url = origin + '/sw.js') {
   const site = new URL(url)
   const self = {
     location:site,
+    async skipWaiting() { state.activatedWith = [...files.keys()] },
     registration:{showNotification:(title,options) => notifications.push({title,options})},
     addEventListener(name,handler) { handlers[name]=handler },
   }
@@ -28,7 +29,10 @@ function worker(url = origin + '/sw.js') {
     async delete(name) { assert.equal(name,'echo-diary-shell-previous') },
     async open(name) {
       assert.match(name,/^echo-diary-shell-/)
-      return {put(path,response) { files.set(path,response) }}
+      return {async put(path,response) {
+        if (path===state.failedWrite) throw Error('storage full')
+        files.set(path,response)
+      }}
     },
     async match(path,{cacheName}) {
       assert.match(cacheName,/^echo-diary-shell-/)
@@ -138,4 +142,17 @@ test('a broken release cannot partially precache an HTML fallback as a script',a
   state.network=path=>path==='/app.js'?new Response('oops',{headers:{'Content-Type':'text/html'}}):valid(path)
   await assert.rejects(emit('install'),/app\.js/)
   assert.equal(files.size,0)
+  assert.equal(state.activatedWith,undefined)
+})
+
+test('a new worker takes over only after all offline files are stored',async()=>{
+  const {emit,files,state}=worker()
+  await emit('install')
+  assert.deepEqual(new Set(state.activatedWith),new Set(files.keys()))
+  for (const path of ['/','/today.js','/moments.js','/stamps.js','/vignettes.js',
+    '/moments.css','/moment-print.js','/moment-print.css']) assert.ok(state.activatedWith.includes(path))
+  const failed=worker()
+  failed.state.failedWrite='/moments.js'
+  await assert.rejects(failed.emit('install'),/storage full/)
+  assert.equal(failed.state.activatedWith,undefined)
 })

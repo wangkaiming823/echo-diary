@@ -12,10 +12,15 @@ const types = {
 }
 
 // Isolated static site, no backend, persistent browser profile or external API.
-async function fixture(t) {
+async function fixture(t, {legacyShell=false}={}) {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname
     const name = path === '/' ? 'index.html' : path.slice(1)
+    if (legacyShell && name === 'sw.js') {
+      // Represents an older worker which knows nothing about today's modules.
+      res.writeHead(200, {'Content-Type':'application/javascript','Cache-Control':'no-cache'})
+      return res.end("self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))")
+    }
     if (/^(vendor\/)?[\w-]+\.(js|css|html|png|webmanifest)$/.test(name)) {
       const file = await readFile(new URL(name, site)).catch(() => null)
       if (file) {
@@ -65,7 +70,9 @@ async function fixture(t) {
     await button('下载备份')
     return readFile(await (await file).path())
   }
-  return {page, context, tab, close, click, button, backup, download}
+  return {page, context, tab, close, click, button, backup, download,
+    upgrade:()=>{ legacyShell=false },
+  }
 }
 
 test('unfinished writing, a sequel and its bookmark survive reload and account migration', async t => {
@@ -353,4 +360,32 @@ test('rotated home starter stays with a concealed draft and old personal postage
   await page.locator('.book-link').waitFor()
   await close()
   assert.doesNotMatch(await page.locator('#openAlbum').innerText(),/一周前/)
+})
+
+test('an old tab hands over offline support without losing text or forcing a refresh',async t=>{
+  const {context,page,click,upgrade}=await fixture(t,{legacyShell:true})
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  const other=await context.newPage()
+  await other.goto(page.url())
+  await other.locator('#oneLine').waitFor()
+  const entry='这句写到一半，等一会儿再回来。'
+  const input=page.locator('#oneLine textarea')
+  await input.fill(entry)
+  await page.locator('#oneLine .compose-draft-state').filter({hasText:'已存'}).waitFor()
+  await page.evaluate(()=>{window.priorController=navigator.serviceWorker.controller})
+  upgrade()
+  await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
+  await page.waitForFunction(()=>window.priorController && navigator.serviceWorker.controller &&
+    window.priorController!==navigator.serviceWorker.controller)
+  assert.equal(await input.inputValue(),entry)
+  await context.setOffline(true)
+  await page.reload()
+  await page.locator('.inline-composer.concealed').waitFor()
+  assert.equal(await input.inputValue(),'')
+  await click('#dailyQuestion')
+  await page.locator('.inline-composer:not(.concealed)').waitFor()
+  assert.equal(await input.inputValue(),entry)
+  await click('#oneLine .compose-save')
+  await page.locator('.moment-original').waitFor()
+  assert.equal(await page.locator('.moment-original').textContent(),entry)
 })

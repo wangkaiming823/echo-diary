@@ -18,7 +18,7 @@ const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostn
   self.location.search === '?shell=1'
 if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
   const prefix = 'echo-diary-shell-'
-  const cacheName = prefix + 'v2'
+  const cacheName = prefix + 'v3'
   const paths = new Set([
     '/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
     '/styles.css', '/compose.css', '/buddy.css', '/reflection.css', '/density.css',
@@ -57,14 +57,18 @@ if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
       }))
       const cache = await caches.open(cacheName)
       await Promise.all(assets.map(([path, response]) => cache.put(path, response)))
+      // A previous worker may already serve the new HTML without knowing
+      // the new module paths. Hand over only when the whole shell is ready.
+      // Do not reload open pages — they may contain unfinished writing.
+      await self.skipWaiting()
     })())
   })
   self.addEventListener('activate', event => {
     event.waitUntil((async () => {
+      await clients.claim()
       for (const name of await caches.keys()) {
         if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name)
       }
-      await clients.claim()
     })())
   })
   self.addEventListener('fetch', event => {
