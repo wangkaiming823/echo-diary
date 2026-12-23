@@ -10,12 +10,12 @@ const make=(data,headers={},extra='')=>new Request(origin+'/api/companion'+extra
 const row={daysAgo:6,text:'周五和小程讨论薪水，有点害怕。',group:1}
 const data={mode:'reply',entries:[row]}
 const ok='那场谈话里，你最想让小程明白的是哪一点？'
-const result=(content=ok,finish_reason='stop')=>Response.json({choices:[{message:{content},finish_reason}]})
+
 
 test('only consented bounded own-origin posts reach the model',async()=>{
   let calls=0
   const reject=async r=>{
-    const res=await respond(r,{token:'demo',send(){calls++}})
+    const res=await respond(r,{run(){calls++}})
     assert.ok(res.status>=400)
     assert.match(res.headers.get('cache-control'),/no-store/)
     assert.ok(!(await res.text()).includes('小程'))
@@ -32,43 +32,42 @@ test('only consented bounded own-origin posts reach the model',async()=>{
         {daysAgo:-1},{group:3}].map(patch=>({...data,entries:[{...row,...patch}]}))])
     await reject(make(obj))
   assert.equal(calls,0)
-  assert.equal((await handler.fetch(make(data))).status,503)
-  assert.equal((await respond(make(data),{token:'demo',check:()=>false})).status,429)
+  if(process.env.VERCEL!=='1') assert.equal((await handler.fetch(make(data))).status,503)
+  assert.equal((await respond(make(data),{check:()=>false})).status,429)
 })
 
-test('one task-specific model call only, with no browser headers or tracking forwarded',async()=>{
-  const prompts=new Set()
+test('the model only receives the confirmed input and no identifying headers',async()=>{
   for (const mode of ['reply','review','revisit']) {
     let calls=0
     const response=await respond(make({mode,entries:[row]},{Origin:'null','sec-fetch-site':'same-origin',
       Cookie:'session=fake',Authorization:'user-secret','x-session':'private-user'}),{
-      token:'demo',send:async(url,options)=>{
+      run:async(payload,signal)=>{
         calls++
-        assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions')
-        assert.equal(options.redirect,'error')
-        assert.deepEqual(options.headers,{'Content-Type':'application/json',Authorization:'Bearer demo'})
-        const body=JSON.parse(options.body)
-        assert.equal(body.store,false)
-        assert.equal(body.providerOptions.gateway.disallowPromptTraining,true)
-        assert.deepEqual(body.messages.map(m=>m.role),['system','user'])
-        assert.deepEqual(JSON.parse(body.messages[1].content),[row])
-        assert.ok(!options.body.includes('private-user'))
-        prompts.add(body.messages[0].content)
-        return result()
+        assert.deepEqual(payload,{mode,entries:[row]})
+        assert.ok(signal instanceof AbortSignal)
+        return ok
       }})
     assert.equal(calls,1)
     assert.equal(response.status,200)
     assert.deepEqual(await response.json(),{text:ok})
   }
-  assert.equal(prompts.size,3)
 })
-
-test('upstream failures and unsafe generations are never turned into stock replies or leaked',async()=>{
-  for (const send of [()=>{throw Error('secret')},()=>result('secret'),()=>result('露出邮箱 a@diary.example'),
-      ()=>result(row.text),()=>result('恶意的 <a>'),()=>result('片段','length'),()=>result('长'.repeat(142)),
-      ...[400,401,402,403,404,429,503].map(status=>()=>new Response('secret',{status}))]) {
-    const res=await respond(make(data),{token:'demo',send,check:()=>true})
+test('inference failures and unsafe generations are never turned into stock replies or leaked',async()=>{
+  for (const run of [()=>{throw Error('secret')},()=>'secret',()=>'露出邮箱 a@diary.example',
+      ()=>row.text,()=>'恶意的 <a>',()=>'长'.repeat(149),()=>null,()=>{throw Error('busy')}]) {
+    const res=await respond(make(data),{run,check:()=>true})
     assert.ok(res.status>=400)
-    assert.deepEqual(Object.keys(await res.json()),['code'])
+    const body=await res.json()
+    assert.deepEqual(Object.keys(body),['code'])
+    assert.ok(!body.code.includes('secret'))
   }
+})
+test('the server runtime fetches only public, pinned model weights',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const code=await readFile(new URL('../../dist/api/_lib/runtime/local-model.mjs',import.meta.url),'utf8')
+  assert.equal(code.match(/fetch\(/g).length,1)
+  assert.match(code,/fetch\(source,/)
+  assert.match(code,/huggingface\.co\/unsloth\/Qwen3\.5-0\.8B-GGUF\/resolve\/[a-f0-9]{40}\//)
+  assert.match(code,/sha\.digest\('hex'\)!==hash/)
+  assert.ok(!code.includes('console.'))
 })

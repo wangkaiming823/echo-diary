@@ -1,5 +1,7 @@
 {
+  "installCommand": "npm --prefix api/_lib/runtime ci --omit=optional --ignore-scripts --no-fund --no-audit",
   "functions": {
+    "api/companion.mjs": {"maxDuration":240,"includeFiles":"api/_lib/runtime/node_modules/**/*"},
     "api/diary-pulse.mjs": {"includeFiles":"api/_lib/contract.mjs"},
     "api/week.mjs": {"includeFiles":"api/_lib/weekly.mjs"}
   }
