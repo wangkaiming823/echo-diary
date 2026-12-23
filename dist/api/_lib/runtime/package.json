@@ -1,0 +1,1 @@
+{"name":"echo-private-inference","private":true,"dependencies":{"node-llama-cpp":"3.22.5","@node-llama-cpp/linux-x64":"3.22.5"}}
