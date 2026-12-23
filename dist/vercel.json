@@ -1,7 +1,7 @@
 {
-  "installCommand": "npm --prefix api/_lib/runtime ci --omit=optional --ignore-scripts --no-fund --no-audit",
+  "installCommand": "cd api/_lib/runtime && npm ci --omit=optional --ignore-scripts --no-fund --no-audit && node --input-type=module -e \"await import('node-llama-cpp')\"",
   "functions": {
-    "api/companion.mjs": {"maxDuration":240,"includeFiles":"api/_lib/runtime/node_modules/**/*"},
+    "api/companion.mjs": {"maxDuration":240,"includeFiles":"api/_lib/runtime/**/*"},
     "api/diary-pulse.mjs": {"includeFiles":"api/_lib/contract.mjs"},
     "api/week.mjs": {"includeFiles":"api/_lib/weekly.mjs"}
   }
