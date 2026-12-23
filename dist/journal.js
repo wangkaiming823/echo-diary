@@ -53,7 +53,7 @@ export function weekMarks(rows,now) {
   return { marks,sample,days:marks.filter(m=>m.mood!==undefined).length }
 }
 
-const meadow=`<svg class="meadow" viewBox="0 0 360 168" preserveAspectRatio="none" aria-hidden="true">
+export const meadow=`<svg class="meadow" viewBox="0 0 360 168" preserveAspectRatio="none" aria-hidden="true">
   <g class="sky-day">
   <g fill="#fff" opacity=".55"><path d="M229 73q0-10 10-10 3-11 14-8 6 1 7 8 11 0 11 10z"/>
     <path d="M61 80q0-8 9-8 3-9 11-8 7 1 9 8 10 0 10 8z"/></g><circle cx="289" cy="52" r="30" fill="#fff8d9"/><circle cx="289" cy="52" r="22" fill="#ffdb87"/>
