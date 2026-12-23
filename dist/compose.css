@@ -332,3 +332,133 @@ dialog.voice-sheet {
   width: 48px;
   margin: 0;
 }
+
+/* The home card already provides the paper, cloud and conversation starter. */
+.inline-composer {
+  padding: 0;
+  min-width: 0;
+}
+.inline-composer .compose-words {
+  min-height: 3.4em;
+  height: auto;
+  max-height: 5.1em;
+  padding: .1em 2px;
+  resize: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  line-height: 1.6;
+  field-sizing: content;
+}
+.inline-composer .compose-words::placeholder {
+  color: #798378;
+  opacity: 1;
+}
+.inline-composer.concealed .compose-words { cursor: pointer; }
+.inline-composer.concealed .compose-words::placeholder { color: #486650; }
+.inline-composer .compose-words:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sage) 35%, transparent);
+  outline-offset: 2px;
+}
+.inline-composer .compose-tools,
+.inline-composer .compose-review,
+.inline-composer .voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 0 10px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.inline-composer .compose-tools {
+  flex-wrap: nowrap;
+  padding: 6px 0 0;
+  gap: clamp(4px, 2.5vw, 12px);
+}
+.inline-composer .attachment-label,
+.inline-composer .compose-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 2px;
+  color: #526855;
+  white-space: nowrap;
+  font-size: clamp(13px, .85rem, 16px);
+  border-radius: 10px;
+}
+.inline-composer .attachment-label.is-disabled { opacity: .58; }
+.inline-photo svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.inline-composer .mic-glyph { scale: .67; margin: 0 4px; }
+.inline-composer .listening { color: #925043; }
+.inline-composer .compose-save {
+  flex: none;
+  margin-inline-start: auto;
+  min-width: clamp(60px, 20vw, 80px);
+  min-height: 38px;
+  border-radius: 24px;
+  padding: 7px 14px;
+  font-size: clamp(14px, .92rem, 17px);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--sage) 84%, #1e352b);
+}
+.inline-composer .compose-save:disabled {
+  opacity: 1;
+  background: #e6ede3;
+  color: #647662;
+}
+.inline-composer .compose-review {
+  justify-content: space-between;
+  margin-top: 5px;
+}
+.inline-composer .compose-mood {
+  margin: 0;
+  gap: 6px;
+  color: #60715e;
+  font-size: .8rem;
+}
+.inline-composer .compose-mood select {
+  padding: 4px 8px;
+  min-height: 34px;
+  border: 0;
+  background: #eff2e9;
+  color: var(--ink);
+  font-size: .9rem;
+  border-radius: 18px;
+}
+.inline-composer .compose-draft-state {
+  font-size: .75rem;
+  color: #6d786d;
+}
+.inline-composer .voice-label { margin: 0; }
+.inline-composer .voice-label:empty { display: none; }
+.inline-composer .compose-level { width: 42px; margin: 0; }
+.inline-composer .compose-media {
+  margin-block: 8px;
+  max-height: 164px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.inline-composer .attachment-preview {
+  min-width: 0;
+  background: #f4f4ec;
+  padding: 8px;
+}
+.inline-composer .attachment-preview :is(img, video) {
+  width: auto;
+  max-width: 100%;
+  max-height: 94px;
+}
+.inline-composer .attachment-preview img {
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+}

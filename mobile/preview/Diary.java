@@ -109,7 +109,7 @@ public class Diary extends Activity {
   @Override protected void onResume(){super.onResume();web.onResume();}
   @Override protected void onDestroy(){web.destroy();super.onDestroy();}
   @Override public void onBackPressed(){
-    web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){const close=d.querySelector('header button');if(close)close.click();else d.close();return true}const b=document.querySelector('[data-tab=today]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",v->{if(!"true".equals(v))moveTaskToBack(true);});
+    web.evaluateJavascript("(()=>{const all=document.querySelectorAll('dialog[open]'),d=all[all.length-1];if(d){const close=d.querySelector('header button');if(close)close.click();else d.close();return true}const b=document.querySelector('[data-tab=today]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",v->{if(!"true".equals(v))moveTaskToBack(true);});
   }
   public class Bridge {
     @JavascriptInterface public void invoke(int id,String method,String data){

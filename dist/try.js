@@ -5,6 +5,8 @@ import {pendingStories, lifeInsights} from './memory.js'
 import {mountLetters} from './letters.js'
 import {analyzeMood} from './compose.js'
 import {moods} from './storage.js'
+import {motifFor, momentReply, returnInvitation} from './moments.js'
+import {postage} from './stamps.js'
 
 const $ = id => document.getElementById(id)
 const make = (tag, text, cls) => {
@@ -14,7 +16,7 @@ const make = (tag, text, cls) => {
   return node
 }
 const storyDays = [
-  [2, '明天约了阿陶去看展。她说会带来上次去青岛拍的胶片。'],
+  [2, '明天约了阿陶去看展。她说会带来上次在青岛海边拍的胶片。'],
   [0, '下班没有坐车，沿着河边散步，刚好碰上月亮从桥后面升起来。'],
   [1, '阿陶做了咸奶油蛋糕，她还记得我爱吃海盐味。'],
   [5, '回家已经很晚了，明早的闹钟往后调了半个小时。'],
@@ -50,7 +52,7 @@ if (followUp) $('question').append(make('span',context.replace('你之前写过'
 else $('question').textContent = question
 document.querySelector('.cloud-scene').insertAdjacentHTML('afterbegin',meadow)
 const cloud = mountBuddy(document.querySelector('.today-buddy'))
-let mood, current, rows
+let mood, current, rows, extra, answerDraft, tomorrowDraft, continued
 const answers = endings.map(([label,feeling,text]) => {
   const option = make('button',label)
   option.onclick = () => {
@@ -85,7 +87,7 @@ function entry(row, label) {
   const heading = make('header')
   heading.innerHTML = stamp(row.mood)
   heading.append(make('strong',label),make('span',moods[row.mood]))
-  article.append(heading,make('p',row.content))
+  article.append(postage(motifFor(row)),heading,make('p',row.content))
   return article
 }
 function source(row) {
@@ -115,6 +117,75 @@ function daybook(root) {
   root.append(view,selected)
   view.lastElementChild.click()
 }
+function previewTomorrow() {
+  const tomorrow = new Date(current.time)
+  tomorrow.setDate(tomorrow.getDate()+1)
+  const invitation = returnInvitation({id:current.id,sources:[current],repeat:true},
+    pendingStories(rows,tomorrow))
+  $('page-title').textContent = '明天再问我 · 试写'
+  const header=make('div',null,'try-invitation')
+  header.append(postage(motifFor(current)),make('strong',invitation.question))
+  const words=make('textarea')
+  words.id='tomorrow-answer'
+  words.setAttribute('aria-label','写下明天的回答')
+  words.placeholder='想象已经到了明天…'
+  words.maxLength=600
+  words.rows=3
+  words.value=tomorrowDraft
+  const keep=make('button','写下明天的回答','next')
+  keep.disabled=!words.value.trim()
+  words.oninput=()=>{
+    tomorrowDraft=words.value
+    keep.disabled=!tomorrowDraft.trim()
+  }
+  keep.onclick=()=>{
+    if (!tomorrowDraft.trim()) return
+    extra={id:'tomorrow',time:+tomorrow,mood:analyzeMood(tomorrowDraft),content:tomorrowDraft.trim()}
+    $('page').close()
+    show('pair')
+    $('tomorrow-note').scrollIntoView({block:'nearest'})
+  }
+  $('source').replaceChildren(make('small','到了 '+date({time:tomorrow})+'，小云朵又捎来昨天的问题。'),header,words,keep)
+  $('page').showModal()
+  $('page').scrollTop=0
+}
+function postscript(root) {
+  if (extra) {
+    const last=entry(extra,'明天（试写）')
+    last.id='tomorrow-note'
+    root.append(make('div','↓','arrow'),last)
+    return
+  }
+  const reply=continued ? null : momentReply(current)
+  if (!reply) return
+  const box=make('section',null,'reply-box')
+  const question=make('p',reply.question)
+  const form=make('div',null,'reply-form')
+  const words=make('textarea')
+  words.setAttribute('aria-label','试着再写一句')
+  words.placeholder='再添一句…'
+  words.maxLength=500
+  words.rows=1
+  words.value=answerDraft
+  const keep=make('button','补上','reply-add')
+  const later=make('button','明天再问我 · 直接体验 ›','reply-later')
+  later.onclick=previewTomorrow
+  words.oninput=()=>{
+    answerDraft=words.value
+    keep.disabled=!answerDraft.trim()
+    later.hidden=!keep.disabled
+  }
+  words.oninput()
+  keep.onclick=()=>{
+    if (!answerDraft.trim()) return
+    current.content+='\n'+answerDraft.trim()
+    continued=true
+    show('pair')
+  }
+  form.append(words,keep)
+  box.append(question,form,later)
+  root.append(box)
+}
 const nav = document.querySelectorAll('[data-view]')
 const next = {
   pair:['翻看这 15 天','days'],
@@ -126,8 +197,9 @@ function show(view) {
   root.replaceChildren()
   nav.forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)))
   if (view === 'pair') {
-    root.append(make('h1','两天的故事，连在了一起。'),
+    root.append(make('h1',extra?'写给明天的你，又多了一页。':'两天的故事，连在了一起。'),
       entry(rows[1],'昨天'), make('div','↓','arrow'), entry(current,'今天'))
+    postscript(root)
   } else if (view === 'days') daybook(root)
   else mountLetters(root,{rows, onDetail:source, memory:true})
   const [label,target] = next[view]
@@ -140,6 +212,9 @@ $('continue').onclick = () => {
   const content = $('answer').value.trim()
   if (!content) return
   const now = new Date()
+  answerDraft=tomorrowDraft=''
+  continued=false
+  extra=null
   current = {id:'answer', time:+now, mood, content}
   rows = [current,...datedRows(now)]
   $('story').hidden = true

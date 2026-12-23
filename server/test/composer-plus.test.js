@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   analyzeMood, composeDraftKey, composeEntryTime, writingPrompt, pendingSlot,
 } from '../../dist/compose.js'
+import { DiaryStore } from '../../dist/storage.js'
 
 const now = new Date(2028, 2, 1, 0, 4, 12, 456).getTime()
 
@@ -74,4 +75,49 @@ test('unfinished shelf only recognizes current account unsent drafts, never edit
   }
   for (const key of [composeDraftKey({account,record:{id:'123'}}),'[1,','null',JSON.stringify([account,'new',true]),JSON.stringify([account,'day/all'])])
     assert.equal(pendingSlot(account,key),undefined)
+})
+
+test('the home composer and the plus editor never overwrite each other’s drafts', () => {
+  const account = 'device/甲'
+  const key = opts => composeDraftKey({account,...opts})
+  assert.equal(pendingSlot(account,key({inline:true})), 'moment')
+  assert.notEqual(key({inline:true}), key({inline:false}))
+  assert.equal(key({inline:true}),key({resumeSlot:'moment'}))
+  assert.equal(key({inline:true,initialMood:4}),key({inline:true,placeholder:'今天还好吗？'}))
+  assert.equal(key({inline:true,followUp:{id:'abc'}}),key({followUp:{id:'abc'}}))
+  assert.equal(pendingSlot(account,key({record:{id:'moment'}})), undefined)
+  assert.equal(pendingSlot('device/乙',key({inline:true})), undefined)
+  assert.throws(() => key({resumeSlot:'record/private'}), /草稿已失效/)
+})
+
+test('replies are scoped by valid calendar periods, with the previous unscoped reply still resumable', () => {
+  const account = 'device/A'
+  const ids = ['week/2026-12-04','week/2026-12-11','week/2028-02-29','month/2026-12','month/2027-01']
+  const keys = ids.map(letterId=>composeDraftKey({account,prompt:'回信',letterId}))
+  assert.equal(new Set(keys).size,ids.length)
+  keys.forEach((key,i)=>{
+    const slot = 'letter/' + ids[i]
+    assert.equal(pendingSlot(account,key),slot)
+    assert.equal(composeDraftKey({account,resumeSlot:slot}),key)
+    assert.equal(pendingSlot('cloud/A',key),undefined)
+  })
+  const legacy = composeDraftKey({account,prompt:'回信'})
+  assert.equal(pendingSlot(account,legacy),'letter/reply')
+  assert.equal(composeDraftKey({account,resumeSlot:'letter/reply'}),legacy)
+  for (const id of ['week/2026-02-29','month/2026-13','week/2026-12','month/2026-12-01','../new']) {
+    assert.equal(pendingSlot(account, JSON.stringify([account,'letter/'+id])), undefined)
+  }
+})
+
+test('a quick mood changed or undone in another tab can be distinguished from a failed write', async () => {
+  const store = new DiaryStore('访客', false)
+  const original = { id:'quick-mood', revision:1, mood:2 }
+  const update = () => store.patch(original, { content:'补上今天的故事。' })
+  store.updateLocal = (_, apply) => apply({ ...original, revision:2 })
+  await assert.rejects(update, { status:409 })
+  store.updateLocal = () => null
+  await assert.rejects(update, { status:404 })
+  const failure = new Error('存储空间不足')
+  store.updateLocal = () => { throw failure }
+  await assert.rejects(update, error => error === failure)
 })

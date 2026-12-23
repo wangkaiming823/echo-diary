@@ -1,3 +1,5 @@
+import { isMoment, motifFor } from './moments.js'
+import { postage } from './stamps.js'
 import { inJournal, isGuestExample, moods } from './storage.js'
 
 const stamp = time => new Date(time).toLocaleDateString('sv-SE')
@@ -193,7 +195,13 @@ export function renderCollection(area, rows, options, state, detail, renderHighl
     const preview = node('span','book-preview')
     const copy = node('span','book-copy')
     copy.append(node('strong','', simple ? content || media || '一条记录' : title))
-    if (!simple && content) copy.append(node('span','',content))
+    if (!simple && content) {
+      // An extracted opening sentence already serves as the title.
+      const rest = content.startsWith(title) ? content.slice(title.length) : ''
+      const continuation = /^[。！？，、；?!,;\s]/u.test(rest)
+        ? rest.replace(/^[。！？，、；?!,;\s]+/u, '') : content
+      if (continuation) copy.append(node('span','',continuation))
+    }
     preview.append(copy)
     const photo = row.media?.find(m => m.type?.startsWith('image/') && m.blob)
     if (photo) {
@@ -204,7 +212,7 @@ export function renderCollection(area, rows, options, state, detail, renderHighl
       thumbnail.src = URL.createObjectURL(photo.blob)
       urls.add(thumbnail.src)
       preview.append(thumbnail)
-    }
+    } else if (isMoment(row)) preview.append(postage(motifFor(row)))
     link.append(head, preview)
     item.append(link)
     if (options.onMark) item.append(bookmark(row, favorites, options.onMark))

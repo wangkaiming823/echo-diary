@@ -1,4 +1,5 @@
 import { inJournal, isGuestExample, moods } from './storage.js'
+import { isPrivateMoment } from './memory.js'
 
 const endings = [
   '愿你还能遇见一些不必赶时间的片刻。',
@@ -43,7 +44,13 @@ function weekLabel(start, now) {
   return calendar(start) + ' — ' + calendar(end)
 }
 
-const sensitive = /去世|过世|葬礼|离世|分手|离婚|绝交|自杀|自残|家暴|虐待|性侵|病危|癌症|别再提|别再问|不想再提|密码|验证码|身份证|手机号|银行卡|\d{7,}|https?:|@/iu
+// Use the displayed local period, never quote text, locale formatting or UTC.
+function replyKey(start, monthly) {
+  const digits = n => String(n).padStart(2,'0')
+  const month = start.getFullYear() + '-' + digits(start.getMonth()+1)
+  return monthly ? 'month/' + month : 'week/' + month + '-' + digits(start.getDate())
+}
+
 const quickStamp = /^此刻的心情是(?:平静|开心|期待|难过|紧张|疲惫)。?$/u
 const topics = /跑步|散步|看书|读书|画画|做饭|爬山|出差|面试|排练|摄影|游泳|练琴|写作|羽毛球|旅行|露营|烘焙|骑车|陶艺|演出|咖啡|公园|书店|音乐会|夜跑|搬家|小提琴|遛狗/gu
 
@@ -54,7 +61,7 @@ function pickExcerpt(records) {
   const mentions = new Map()
   for (const row of records) {
     const content = typeof row.content === 'string' && row.content.trim()
-    if (!content || quickStamp.test(content) || sensitive.test(content)) continue
+    if (!content || quickStamp.test(content) || isPrivateMoment(content)) continue
     const sentence = content.split(/(?<=[。！？!?])|\n/u).map(s => s.trim())
       .find(s => s.length >= 3 && s.length <= 42 && !quickStamp.test(s))
     if (!sentence) continue
@@ -92,7 +99,7 @@ export function readLetter(archive, { month = null, week = null, memory = false 
   const days = new Set(records.map(row => dayOf(new Date(row.time))))
   const first = records[0], last = records.at(-1)
   const when = row => stamp(new Date(row.time))
-  const period = monthly ? (start.getMonth()+1) + ' 月' : '这七天'
+  const period = monthly ? (start.getMonth()+1) + ' 月' : +start === archive.weeks[0] ? '这七天' : '那七天'
   const lines = [days.size === 1
     ? when(first) + '，你留下了 ' + records.length + ' 个瞬间。'
     : period + '，你在 ' + days.size + ' 天里记下了 ' + records.length + ' 个瞬间。']
@@ -127,6 +134,7 @@ export function readLetter(archive, { month = null, week = null, memory = false 
   return {
     range, monthly, count:records.length, mood:subject.mood, lines, quote:picked?.sentence || '',
     ending:endings[subject.mood], sources:ordered.map(row => sourceLabel(row,ordered)), prompt,
+    replyKey:replyKey(start,monthly),
   }
 }
 
@@ -160,7 +168,7 @@ function postage(mood) {
   return mark
 }
 
-export function mountLetters(root, { rows, onDetail, onReply, memory, monthly = false, period }) {
+export function mountLetters(root, { rows, onDetail, onReply, onWriteToday, memory, monthly = false, period }) {
   const archive = letterArchive(rows)
   const box = node('section','lt-box')
   const tabs = node('div','lt-tabs')
@@ -179,8 +187,13 @@ export function mountLetters(root, { rows, onDetail, onReply, memory, monthly = 
   box.append(tabs,range,content)
   root.replaceChildren(box)
 
-  let month = archive.months.includes(period?.month) ? period.month : archive.months[0]
-  let week = archive.weeks.includes(period?.week) ? period.week : archive.weeks[0]
+  // The first slot always represents today, even if it is empty. All older
+  // slots contain a diary. Keep each tab's position when switching back.
+  const latest = archive.entries.at(-1)
+  const lastMonth = latest ? monthOf(new Date(latest.time)) : archive.months[0]
+  const lastWeek = latest && latest.time < archive.weeks[0] ? archive.weeks[1] : archive.weeks[0]
+  let month = archive.months.includes(period?.month) ? period.month : lastMonth
+  let week = archive.weeks.includes(period?.week) ? period.week : lastWeek
   function move(step) {
     const choices = monthly ? archive.months : archive.weeks
     const target = choices[choices.indexOf(monthly ? month : week) + step]
@@ -198,6 +211,7 @@ export function mountLetters(root, { rows, onDetail, onReply, memory, monthly = 
     monthlyTab.setAttribute('aria-pressed',String(monthly))
     const periods = monthly ? archive.months : archive.weeks
     const index = periods.indexOf(monthly ? month : week)
+    const emptyCurrent = (monthly ? lastMonth : lastWeek) !== periods[0]
     older.disabled = index === periods.length - 1
     newer.disabled = index === 0
     older.setAttribute('aria-label',monthly ? '上一封月信' : '上一封周信')
@@ -210,7 +224,17 @@ export function mountLetters(root, { rows, onDetail, onReply, memory, monthly = 
         '这段日子还没有日记。' + (older.disabled ? '先记下一种心情，我就能给你写信了。' : '往前翻翻，看看上次写给你的信吧。')))
     } else {
       const top = node('header','lt-heading')
-      top.append(node('h3','', archive.sample ? '写给你 · 示例' : '写给你'),postage(letter.mood))
+      const address = node('div','')
+      address.append(node('h3','', archive.sample ? '写给你 · 示例' : '写给你'))
+      if (index > 0) {
+        const current = button(monthly ? '回到本月' : '回到近 7 天', () => {
+          if (monthly) month = periods[0]
+          else week = periods[0]
+          render(monthly)
+        },'lt-current')
+        address.append(current)
+      }
+      top.append(address,postage(letter.mood))
       paper.append(top, ...letter.lines.map(line => node('p','',line)))
       if (letter.quote) paper.append(node('blockquote','',letter.quote))
       paper.append(node('p','',letter.ending))
@@ -228,8 +252,12 @@ export function mountLetters(root, { rows, onDetail, onReply, memory, monthly = 
       }
       content.append(links)
     }
-    if (onReply) content.append(button(letter.count ? '给自己写回信' : '记下今天',
-      () => onReply(letter.prompt),'lt-reply'))
+    const actions = node('div','lt-actions')
+    if (onWriteToday && (!letter.count || emptyCurrent))
+      actions.append(button('写写今天', () => onWriteToday(), 'lt-write'))
+    if (onReply && letter.count)
+      actions.append(button('给自己写回信', () => onReply(letter.prompt,letter.replyKey),'lt-reply'))
+    if (actions.childElementCount) content.append(actions)
   }
-  render(period ? archive.months.includes(period.month) : monthly)
+  render(period ? period.month != null : monthly)
 }

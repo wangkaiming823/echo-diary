@@ -49,14 +49,30 @@ export function composeEntryTime(entryDate, now = Date.now()) {
   return +local >= 0 && +local <= now ? +local : NaN
 }
 
+function validLetterId(id) {
+  if (typeof id !== 'string') return false
+  if (/^month\/\d{4}-(?:0[1-9]|1[0-2])$/.test(id)) return true
+  if (!/^week\/\d{4}-\d\d-\d\d$/.test(id)) return false
+  const day = id.slice(5)
+  const date = new Date(day + 'T00:00:00Z')
+  return Number.isFinite(+date) && date.toISOString().startsWith(day)
+}
+
 // Keep the key we opened, even when the author converts a diary to a capsule.
 // This way converting one draft can never replace a different unfinished one.
-export function composeDraftKey({account, record, followUp, entryDate, startSealed, prompt}) {
+export function composeDraftKey({account, record, followUp, entryDate, startSealed, prompt, letterId, inline, resumeSlot}) {
+  if (resumeSlot) {
+    const key = JSON.stringify([account, resumeSlot])
+    if (!pendingSlot(account, key)) throw Error('草稿已失效')
+    return key
+  }
   let slot = 'new'
-  if (record) slot = record.id === 'new' ? 'record/new' : record.id
+  if (record) slot = ['new','moment'].includes(record.id) ? 'record/' + record.id : record.id
+  else if (inline === true) slot = followUp ? 'follow/' + followUp.id : 'moment'
   else if (entryDate != null) slot = 'day/' + entryDate
   else if (followUp) slot = 'follow/' + followUp.id
   else if (startSealed) slot = 'capsule/new'
+  else if (validLetterId(letterId)) slot = 'letter/' + letterId
   else if (typeof prompt === 'string' && prompt.trim()) slot = 'letter/reply'
   return JSON.stringify([account, slot])
 }
@@ -124,14 +140,15 @@ const draftVersion = data => data?.draftVersion || data?.noteID || null
 async function draftOperation(method, key, value, revision) {
   const db = await openDrafts()
   return new Promise((resolve, reject) => {
+    const reading = method === 'get' || method === 'getKey'
     const tx = db.transaction(
       'drafts',
-      method === 'get' ? 'readonly' : 'readwrite',
+      reading ? 'readonly' : 'readwrite',
     )
     const store = tx.objectStore('drafts')
-    const req = store.get(key)
+    const req = method === 'getKey' ? store.getKey(key) : store.get(key)
     let conflict = false
-    if (method !== 'get') req.onsuccess = () => {
+    if (!reading) req.onsuccess = () => {
       // Independent tabs can open the same draft. A stale edit or a late
       // post-save cleanup must not overwrite the other tab's newer text.
       if (draftVersion(req.result) !== revision.value) { conflict = true; return }
@@ -140,7 +157,7 @@ async function draftOperation(method, key, value, revision) {
     }
     tx.oncomplete = () => {
       if (conflict) return resolve(false)
-      if (method === 'get') return resolve(req.result)
+      if (reading) return resolve(req.result)
       revision.value = draftVersion(value)
       resolve(true)
     }
@@ -161,8 +178,20 @@ export function pendingSlot(account, key) {
     const parts = JSON.parse(key)
     if (!Array.isArray(parts) || parts.length !== 2 || parts[0] !== account) return
     const slot = parts[1]
-    if (typeof slot === 'string' && /^(new|capsule\/new|letter\/reply|day\/\d{4}-\d\d-\d\d|follow\/[\w-]{1,80})$/.test(slot)) return slot
+    if (typeof slot !== 'string') return
+    if (/^(new|moment|capsule\/new|letter\/reply|day\/\d{4}-\d\d-\d\d|follow\/[\w-]{1,80})$/.test(slot)) return slot
+    if (slot.startsWith('letter/') && validLetterId(slot.slice(7))) return slot
   } catch {}
+}
+
+function draftLabel(slot, sealed) {
+  if (sealed) return '时间胶囊'
+  if (slot === 'moment') return '随手记'
+  if (slot.startsWith('day/')) return slot.slice(4) + ' 补记'
+  if (slot.startsWith('follow/')) return '日记后续'
+  if (slot.startsWith('letter/week/')) return slot.slice(12) + ' 周信回信'
+  if (slot.startsWith('letter/month/')) return slot.slice(13) + ' 月信回信'
+  return slot === 'letter/reply' ? '给自己的回信' : '日记'
 }
 export async function pendingDrafts(account, withPreviews = false) {
   await draftWrites
@@ -179,11 +208,9 @@ export async function pendingDrafts(account, withPreviews = false) {
     const draft = await draftOperation('get', key)
     if (!draft) return
     const slot = pendingSlot(account,key)
-    const date = slot.startsWith('day/') ? slot.slice(4) : null
     return {
-      slot, version:draftVersion(draft), time:draft.updatedAt || 0,
-      label: date ? date+' 补记' : draft.sealed ? '时间胶囊' :
-        slot.startsWith('follow/') ? '日记后续' : slot === 'letter/reply' ? '给自己的回信' : '日记',
+      slot, version:draftVersion(draft), time:draft.updatedAt || 0, sealed:!!draft.sealed,
+      label: draftLabel(slot,draft.sealed),
       hint: draft.sealed ? '还未封存' : Array.from(draft.content || '').slice(0,32).join('') || '附有影音',
     }
   }))
@@ -283,27 +310,42 @@ export function mountComposer(root, options) {
     onCancel,
     transcribe,
   } = options
-  const key = options.resumeSlot ? JSON.stringify([account,options.resumeSlot]) : composeDraftKey(options)
+  const inline = options.inline === true
+  const key = composeDraftKey(options)
   const revision = { value: null }
-  const entryDate = record ? undefined : options.entryDate
+  const entryDate = record ? undefined : options.entryDate ??
+    (options.resumeSlot?.startsWith('day/') ? options.resumeSlot.slice(4) : undefined)
   const backfill = entryDate != null
   const entryTime = composeEntryTime(entryDate)
   const invalidDate = !Number.isFinite(entryTime)
-  const allowCapsule = !record && !backfill
-  const canPrompt = !record && !options.followUp && !invalidDate
+  const allowCapsule = !inline && !record && !backfill
+  const canPrompt = !inline && !record && !options.followUp && !invalidDate
   const reply = typeof options.prompt === 'string' ? options.prompt.trim() : ''
+  const isLetter = !!reply || validLetterId(options.letterId) || options.resumeSlot?.startsWith('letter/')
   const firstPrompt = reply || (!backfill && typeof options.inspiration === 'string' ? options.inspiration.trim() : '')
   let promptIndex = 0
   let promptHidden = false
   let content = record?.content || ''
   let attachments = [...(record?.media || [])]
+  const initialMood = inline && Number.isInteger(options.initialMood) && MOODS[options.initialMood]
+    ? options.initialMood : null
   let manualMood = Number.isInteger(record?.mood) ? record.mood : null
   let summary = record?.summary || ''
   let sealed = allowCapsule && Boolean(options.startSealed)
+  let restoring = true
+  let concealed = false
+  let sealedDraft = false
+  let writing = 0
   let renderedMode
   let busy = false
   let dirty = false
   let draftConflict = false
+  let copyID = null
+  let quickID = options.quick?.id
+  let quickRevision = options.quick?.revision
+  // A draft can safely extend only the exact quick mood it started from.
+  const saveAsNew = () => draftConflict || !!copyID || !!(options.quick &&
+    (options.quick.id !== quickID || options.quick.revision !== quickRevision))
   let lastDraftWrite = Promise.resolve()
   let alive = true
   let capturing = false
@@ -320,40 +362,40 @@ export function mountComposer(root, options) {
   let customDate = ''
   let noteID = record?.id || crypto.randomUUID()
   const mediaURLs = new Set()
-  const shell=node('section','echo-composer full-compose')
+  const shell=node('section','echo-composer ' + (inline ? 'inline-composer' : 'full-compose'))
   const mic = node('button','compose-mic')
   mic.type='button'
   let hold=null, cancelArmed=false, discard=false, beforeHold='', beforeSummary=''
   const buddyHost=node('div','compose-buddy')
-  const buddy=mountBuddy(buddyHost)
-  buddy.setMood(manualMood)
+  const buddy = inline ? null : mountBuddy(buddyHost)
   let quietSince=null
   // 按住期间的姿态：上滑取消区 > 连续 1.5 秒很安静 > 正在听。
   function holdPose() {
     if(!hold) return
-    buddy.setState(cancelArmed ? 'cancel' : quietSince!==null && Date.now()-quietSince>=1500 ? 'waiting' : 'listening')
+    buddy?.setState(cancelArmed ? 'cancel' : quietSince!==null && Date.now()-quietSince>=1500 ? 'waiting' : 'listening')
   }
   function onLevel(level) {
-    buddy.setLevel(level)
+    buddy?.setLevel(level)
     if(!hold || !capturing) return
     if(level>=0.25) quietSince=null
     else quietSince??=Date.now()
     holdPose()
   }
   function clearDenied() {
-    if(buddy.element.dataset.state==='denied') {buddy.say('');buddy.setState('idle')}
+    if(buddy?.element.dataset.state==='denied') {buddy.say('');buddy.setState('idle')}
+    if (inline && !capturing) voiceLabel.textContent = ''
   }
   function beginHold(key,y) {
-    if(hold || busy || capturing) return
+    if(hold || busy || capturing || concealed) return
     persistDraft()
     hold={key,y};cancelArmed=false;discard=false;beforeHold=content;beforeSummary=summary
-    quietSince=null;buddy.say('');buddy.setState('listening')
+    quietSince=null;buddy?.say('');buddy?.setState('listening')
     startRecording()
   }
   function endHold(cancel) {
     if(!hold) return
     hold=null;cancelArmed=false;discard=cancel;quietSince=null
-    buddy.setState(cancel ? 'cancel' : 'done', cancel ? 600 : 900)
+    buddy?.setState(cancel ? 'cancel' : 'done', cancel ? 600 : 900)
     if(cancel && capturing) {content=beforeHold;summary=beforeSummary;update()}
     stopRecording()
   }
@@ -377,7 +419,8 @@ export function mountComposer(root, options) {
   const micIcon = node('span', 'mic-glyph')
   micIcon.setAttribute('aria-hidden', 'true')
   mic.append(micIcon)
-  const voiceLabel = node('p', 'voice-label', '按住说话，松手结束，上滑取消')
+  const voiceLabel = node('p', 'voice-label', inline ? '' : '按住说话，松手结束，上滑取消')
+  if (inline) mic.append(node('span','inline-mic-text','按住说'))
   const voice = node('div', 'voice-controls')
   const meter = node('meter', 'compose-level')
   meter.setAttribute('aria-label', '麦克风输入音量')
@@ -424,8 +467,14 @@ export function mountComposer(root, options) {
   setQuestion()
   prompt.append(question, swap, hidePrompt)
   const words = node('textarea', 'compose-words')
-  words.rows = 3
-  const uploadLabel = node('label', 'attachment-label', '＋ 附件')
+  words.rows = inline ? 2 : 3
+  const uploadLabel = node('label', 'attachment-label', inline ? '照片' : '＋ 附件')
+  if (inline) {
+    const icon = node('span', 'inline-photo')
+    icon.setAttribute('aria-hidden','true')
+    icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m3 17 5-4 3 2 5-5 5 5"/></svg>'
+    uploadLabel.prepend(icon)
+  }
   const upload = node('input', 'attachment-input')
   upload.type = 'file'
   upload.multiple = true
@@ -434,15 +483,21 @@ export function mountComposer(root, options) {
   uploadLabel.append(upload)
   const mediaList = node('div', 'compose-media')
   const review = node('div', 'compose-review')
-  const moodLabel=node('div','compose-mood')
+  const moodLabel=node(inline ? 'label' : 'div','compose-mood')
   const moodHint=node('span','compose-mood-hint')
   const choices=node('div','mood-choices')
-  const moodButtons=MOODS.map((name,i)=>{
-    const b=makeButton('mood-option','',()=>{manualMood=i;touch();update()})
+  const moodSelect=node('select','inline-mood-select')
+  const moodButtons=inline ? [] : MOODS.map((name,i)=>{
+    const b=makeButton('mood-option','',()=>setMood(i))
     b.append(node('b','',faces[i]),node('span','',name));b.setAttribute('aria-label',name)
     choices.append(b);return b
   })
-  moodLabel.append(moodHint, choices)
+  if (inline) {
+    moodSelect.setAttribute('aria-label','调整这条记录的心情')
+    MOODS.forEach((name,i)=>moodSelect.add(new Option(faces[i]+' '+name, String(i))))
+    moodSelect.onchange = () => setMood(Number(moodSelect.value))
+  }
+  moodLabel.append(moodHint, inline ? moodSelect : choices)
   const delay = node('select', '')
   for (const [id, label] of [
     ['1', '明天'],
@@ -466,7 +521,7 @@ export function mountComposer(root, options) {
     () => save(sealed),
   )
   const switchMode = makeButton('compose-link', '封存成胶囊', () => {
-    if (!allowCapsule) return
+    if (!allowCapsule || (options.resumeSlot === 'moment' && !sealed)) return
     sealed = !sealed
     touch()
     update()
@@ -502,7 +557,20 @@ export function mountComposer(root, options) {
         }
       }),
     )
-  shell.append(dateStamp, buddyHost, voice, prompt, words, tools, mediaList, review, extra, status)
+  if (inline) {
+    tools.replaceChildren(uploadLabel, mic, saveButton)
+    review.replaceChildren(moodLabel, draftState)
+    shell.append(words, mediaList, review, tools, voice, status)
+    words.onclick = () => { if (concealed) focusEditor() }
+    words.onkeydown = event => {
+      if (concealed && ['Enter',' '].includes(event.key)) {
+        event.preventDefault()
+        focusEditor()
+      }
+    }
+  } else {
+    shell.append(dateStamp, buddyHost, voice, prompt, words, tools, mediaList, review, extra, status)
+  }
   root.replaceChildren(shell)
 
   function snapshot() {
@@ -517,15 +585,20 @@ export function mountComposer(root, options) {
       customDate,
       summary,
       noteID,
+      copyID,
+      quickID,
+      quickRevision,
       promptIndex,
       promptHidden,
       question: question.textContent,
+      opening: options.getOpening?.(),
     }
   }
   function persistDraft() {
     clearTimeout(saveDraftTimer)
-    if (!dirty || draftConflict || invalidDate) return lastDraftWrite
+    if (!dirty || draftConflict || invalidDate || concealed) return lastDraftWrite
     dirty = false
+    writing++
     const data = !record && !content.trim() && !attachments.length ? null : snapshot()
     const write = mutateDraft(data ? 'put' : 'delete', key, data, revision)
     lastDraftWrite = write.then(saved => {
@@ -544,7 +617,7 @@ export function mountComposer(root, options) {
         draftState.textContent = '未存草稿'
         status.textContent = '此设备未能保存草稿，请先保存记录。'
       }
-    })
+    }).finally(() => { writing--; emitState() })
     return lastDraftWrite
   }
   function touch() {
@@ -565,36 +638,83 @@ export function mountComposer(root, options) {
   async function discardDraft() {
     dirty = false
     clearTimeout(saveDraftTimer)
-    if (!draftConflict) await mutateDraft('delete', key, null, revision).catch(() => {})
+    if (!draftConflict) {
+      const removed = await mutateDraft('delete', key, null, revision).catch(() => {})
+      // Another tab may have changed the draft while this entry was saving.
+      // Keep that copy behind the home screen's explicit resume action.
+      if (removed === false) draftConflict = true
+    }
   }
-  const currentMood = () => manualMood ?? analyzeMood(content, null)
+  const hasInput = () => alive && !concealed && Boolean(content.trim() || attachments.length)
+  const currentMood = (inferred = analyzeMood(content, null)) =>
+    manualMood ?? inferred ?? (hasInput() ? 0 : null)
+  function setMood(index) {
+    if (!alive || busy || capturing || concealed || (index !== null &&
+        (!Number.isInteger(index) || index < 0 || index >= MOODS.length))) return false
+    if (manualMood === index) return true
+    manualMood = index
+    if (hasInput()) touch()
+    update()
+    return true
+  }
+  function emitState(mood) {
+    if (!inline || restoring || !alive) return
+    if (mood === undefined) mood = currentMood()
+    options.onState?.({
+      text: concealed ? '' : content,
+      mood: concealed ? null : mood,
+      media: concealed ? [] : [...attachments],
+      capturing, busy, dirty: dirty || writing > 0, concealed,
+      manual: !concealed && manualMood !== null,
+      sealed: sealed || sealedDraft,
+    })
+  }
   function update() {
-    const mood = currentMood()
-    buddy.setMood(mood)
-    moodHint.textContent = mood !== null && manualMood === null
-      ? '可能是「' + MOODS[mood] + '」，也可以换一个'
-      : backfill ? '那天是什么心情？' : '此刻是什么心情？'
+    const inferred = analyzeMood(content, null)
+    const mood = currentMood(inferred)
+    const hasContent = hasInput()
+    buddy?.setMood(mood)
+    if (inline) {
+      moodSelect.value = String(mood ?? 0)
+      moodSelect.disabled = busy || capturing || concealed
+      moodHint.textContent = manualMood !== null ? '心情' : inferred === null ? '默认' : '建议'
+      // The home screen may rotate its question and placeholder independently.
+      if (concealed) words.placeholder = '有未写完的内容，点击继续'
+      else if (!words.placeholder || shell.classList.contains('concealed'))
+        words.placeholder = options.getOpening?.()?.placeholder || options.placeholder || '此刻想记下什么？'
+      words.setAttribute('aria-label', concealed ? '有未写完的内容，点击继续' : '记录此刻')
+      shell.classList.toggle('concealed', concealed)
+      uploadLabel.classList.toggle('is-disabled', busy || capturing || concealed)
+    } else {
+      moodHint.textContent = manualMood !== null || !hasContent
+        ? backfill ? '那天是什么心情？' : '此刻是什么心情？'
+        : inferred === null ? '默认平静，轻点可以调整' : '可能是「' + MOODS[mood] + '」，也可以换一个'
+    }
     for (const [i,b] of moodButtons.entries()) b.setAttribute('aria-pressed',String(i===mood))
     if (words.value !== content) words.value = content
-    words.readOnly = busy || capturing
-    prompt.hidden = !canPrompt || sealed || promptHidden
-    showPrompt.hidden = !canPrompt || sealed || !promptHidden
-    const hasContent = Boolean(content.trim() || attachments.length)
-    mic.disabled = busy && !hold
+    words.readOnly = busy || capturing || concealed
+    const offerPrompt = canPrompt && !sealed && (!content.trim() || isLetter || !!firstPrompt)
+    prompt.hidden = !offerPrompt || promptHidden
+    showPrompt.hidden = !offerPrompt || !promptHidden
+    mic.disabled = concealed || (busy && !hold)
     mic.classList.toggle('listening', capturing)
     mic.setAttribute('aria-label', '按住说话，松手结束，上滑取消')
     mic.setAttribute('aria-pressed', String(capturing))
-    upload.disabled = busy || capturing
-    review.hidden = capturing
+    upload.disabled = busy || capturing || concealed
+    // Avoid moving the held microphone when a live transcript first appears.
+    if (!inline || !capturing) review.hidden = inline ? !hasContent : capturing
+    switchMode.hidden = !allowCapsule || (options.resumeSlot === 'moment' && !sealed)
     const mode = sealed ? 'capsule' : 'diary'
-    if (renderedMode !== mode) {
+    if (!inline && renderedMode !== mode) {
       renderedMode = mode
       options.onModeChange?.(mode)
       words.placeholder = sealed ? '想对未来的自己说些什么？' : '从一句话开始，想写什么都可以…'
       words.setAttribute('aria-label', sealed ? '写给未来的自己的信' : '日记正文')
       switchMode.textContent = sealed ? '改为普通日记' : '封存成胶囊'
     }
-    saveButton.textContent = record ? '保存修改' : draftConflict ? (sealed ? '另存为新胶囊' : '另存为新日记')
+    const saveAsCopy = saveAsNew()
+    saveButton.textContent = inline ? (saveAsCopy ? '另存' : '记下')
+      : record ? '保存修改' : saveAsCopy ? (sealed ? '另存为新胶囊' : '另存为新日记')
       : sealed ? '确认封存' : backfill ? '保存补记' : '立即记录'
     saveButton.disabled = busy || capturing || !hasContent || invalidDate || (draftConflict && !!record)
     delayLabel.hidden = !sealed
@@ -613,6 +733,7 @@ export function mountComposer(root, options) {
       ...extra.children,
     ])
       e.disabled = busy || capturing
+    emitState(mood)
   }
   function updateMedia() {
     for (const url of mediaURLs) URL.revokeObjectURL(url)
@@ -685,6 +806,7 @@ export function mountComposer(root, options) {
     })
   }
   words.oninput = () => {
+    if (concealed || busy || capturing) { words.value = content; return }
     clearDenied()
     content = words.value
     summary = ''
@@ -695,6 +817,8 @@ export function mountComposer(root, options) {
   upload.onchange = () => {
     const files = Array.from(upload.files || [])
     upload.value = ''
+    if (concealed || busy || capturing || !files.length) return
+    clearDenied()
     attachments = [
       ...attachments,
       ...files.map((f) => ({
@@ -873,17 +997,16 @@ export function mountComposer(root, options) {
       recorder = null
       if (alive) {
         if(hold) {hold=null;cancelArmed=false}
-        buddy.setState('denied');buddy.say('写给我也行')
+        buddy?.setState('denied');buddy?.say('写给我也行')
         words.hidden=false;voiceLabel.textContent = '麦克风不可用，可以写下这段话。'
         update()
       }
     }
   }
   async function save(asCapsule) {
-    if (busy || capturing || (!content.trim() && !attachments.length) ||
+    if (busy || capturing || !hasInput() ||
         (draftConflict && record) || (asCapsule && !allowCapsule)) return
-    const mood = currentMood()
-    if (mood===null) {status.textContent='选一个最贴近的心情。';moodButtons[0].focus();return}
+    const mood = currentMood() ?? 0
     const time = record?.time ?? composeEntryTime(entryDate)
     if (!Number.isFinite(time)) {
       status.textContent = '请回到日历，选择今天或过去的日期。'
@@ -914,7 +1037,7 @@ export function mountComposer(root, options) {
       const committed = () => cleanup ??= discardDraft()
       await onSave({
         ...record,
-        id: noteID,
+        id: copyID ?? noteID,
         account,
         time,
         content: trimmed,
@@ -924,10 +1047,11 @@ export function mountComposer(root, options) {
         openAt,
         seen: record?.seen || false,
       }, {
+        saveAsNew: saveAsNew(),
         // 保存成功后由调用方在换成日记卡之前等这一下小跳。
         celebrate: () => {
           const cleared = committed()
-          if (!alive) return cleared
+          if (!alive || inline) return cleared
           buddy.setState('saved')
           return Promise.all([cleared, new Promise((resolve) => setTimeout(resolve, buddy.motionMs(450)))])
         },
@@ -939,14 +1063,25 @@ export function mountComposer(root, options) {
         manualMood = null
         summary = ''
         sealed = allowCapsule && Boolean(options.startSealed)
+        if (inline && draftConflict) concealed = true
+        draftConflict = false
+        copyID = null
         draftState.textContent = ''
         noteID = crypto.randomUUID()
-        buddy.setMood(null)
-        status.textContent = asCapsule ? '胶囊已封存' : '记录已保存'
+        buddy?.setMood(null)
+        if (inline) voiceLabel.textContent = ''
+        status.textContent = inline ? '' : asCapsule ? '胶囊已封存' : '记录已保存'
         updateMedia()
       }
     } catch (error) {
-      status.textContent = error?.message || '保存失败，草稿已保留，可重试。'
+      if (!record && (error?.status === 409 || (options.quick && error?.status === 404))) {
+        // Never submit a second creation until the writer explicitly chooses
+        // to save a copy. A lost response can look like a duplicate, too.
+        copyID = crypto.randomUUID()
+        status.textContent = options.quick
+          ? '这条心情在别处已变更。可另存一条，不会覆盖它。'
+          : '这份草稿已保存过。要保留这次修改，可以另存一份。'
+      } else status.textContent = error?.message || '保存失败，草稿已保留，可重试。'
     } finally {
       busy = false
       if (alive) update()
@@ -960,29 +1095,80 @@ export function mountComposer(root, options) {
   const onVisibility = () => { if (document.hidden) leavePage() }
   window.addEventListener('pagehide', leavePage)
   document.addEventListener('visibilitychange', onVisibility)
+  function restore(draft) {
+    revision.value = draftVersion(draft)
+    content = draft.content || ''
+    summary = draft.summary || ''
+    manualMood = Number.isInteger(draft.manualMood) && MOODS[draft.manualMood] ? draft.manualMood : null
+    duration = draft.duration || '30'
+    customDate = draft.customDate || ''
+    noteID = record?.id || draft.noteID || noteID
+    copyID = draft.copyID || null
+    quickID = draft.quickID
+    quickRevision = draft.quickRevision
+    sealed = allowCapsule && Boolean(draft.sealed)
+    attachments = draft.media || []
+    if (Number.isSafeInteger(draft.promptIndex) && draft.promptIndex >= 0) promptIndex = draft.promptIndex
+    promptHidden = Boolean(draft.promptHidden)
+    if (inline && draft.opening) options.restoreOpening?.(draft.opening)
+    if (canPrompt && typeof draft.question === 'string' && draft.question) question.textContent = draft.question
+    else setQuestion()
+    draftState.textContent = sealed ? '已恢复胶囊草稿' : isLetter ? '已恢复回信草稿' : '已恢复草稿'
+    if (options.quick && saveAsNew()) status.textContent = '这份草稿将与刚才的心情分开保存。'
+  }
+
+  // An idle home screen displays only the existence of a draft. Fetch its
+  // current content, including media, only after the author asks to continue.
+  async function focusEditor() {
+    if (restoring) await ready
+    if (!alive || busy || capturing) return false
+    if (concealed) {
+      busy = true
+      update()
+      try {
+        await draftWrites
+        const draft = await draftOperation('get', key)
+        if (!alive) return false
+        sealedDraft = Boolean(draft?.sealed)
+        if (sealedDraft) {
+          status.textContent = '这是待封存的胶囊，请到草稿箱继续写。'
+          return false
+        }
+        concealed = false
+        status.textContent = ''
+        if (draft) restore(draft)
+        else {
+          revision.value = null
+          manualMood = initialMood
+        }
+      } catch {
+        status.textContent = '暂时无法读取草稿，请再试一次。'
+        return false
+      } finally {
+        busy = false
+        if (alive) { updateMedia(); update() }
+      }
+    }
+    words.focus()
+    return true
+  }
   busy = true
   update()
   const ready = Promise.resolve(finishingAudio.get(key))
     .then(() => draftWrites)
-    .then(() => draftOperation('get', key))
+    .then(() => draftOperation(inline ? 'getKey' : 'get', key))
     .then((draft) => {
-      if (!alive || !draft) return
-      revision.value = draftVersion(draft)
-      ;({ content, manualMood, duration, customDate, summary } = draft)
-      noteID = record?.id || draft.noteID || noteID
-      sealed = allowCapsule && Boolean(draft.sealed)
-      attachments = draft.media || []
-      if (Number.isSafeInteger(draft.promptIndex) && draft.promptIndex >= 0) promptIndex = draft.promptIndex
-      promptHidden = Boolean(draft.promptHidden)
-      if (canPrompt && typeof draft.question === 'string' && draft.question) question.textContent = draft.question
-      else setQuestion()
-      draftState.textContent = sealed ? '已恢复胶囊草稿' : reply ? '已恢复回信草稿' : '已恢复草稿'
+      if (!alive) return
+      if (inline && draft) concealed = true
+      else if (draft) restore(draft)
+      else if (!record) manualMood = initialMood
     })
     .catch(() => {
       if (alive) status.textContent = '此浏览器暂时无法自动保存草稿。'
     })
     .finally(() => {
       busy = false
+      restoring = false
       if (alive) {
         updateMedia()
         update()
@@ -990,13 +1176,19 @@ export function mountComposer(root, options) {
     })
   return {
     ready,
+    focus: focusEditor,
+    setMood,
+    hasInput,
+    isConcealed: () => alive && concealed,
+    isActive: () => alive && (capturing || !!hold || (busy && !restoring) ||
+      hasInput() || document.activeElement === words),
     async flush() {
       interrupt()
       await finishingAudio.get(key)
       await persistDraft()
       return !dirty && !draftConflict
     },
-    isRecording: () => capturing || busy,
+    isRecording: () => capturing || (busy && !restoring),
     destroy() {
       if (!alive) return
       interrupt();window.removeEventListener('blur',interrupt)
@@ -1012,7 +1204,7 @@ export function mountComposer(root, options) {
       releaseTracks()
       for (const url of mediaURLs) URL.revokeObjectURL(url)
       mediaURLs.clear()
-      buddy.destroy()
+      buddy?.destroy()
     },
   }
 }

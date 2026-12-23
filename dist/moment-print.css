@@ -1,0 +1,44 @@
+.rf-dialog.moment-print {
+  padding: 18px;
+  background: #faf9f2;
+  overscroll-behavior: contain;
+}
+.moment-print canvas {
+  display: block;
+  width: min(100%, 318px, calc(var(--phone-height) * .43));
+  height: auto;
+  margin: 0 auto 12px;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px #614e3014;
+}
+.mp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 16px;
+  font-size: .87rem;
+}
+.mp-controls label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+}
+.mp-controls input { width: 17px; height: 17px; margin: 0; accent-color: #53705b; }
+.mp-controls select { min-height: 36px; padding: 2px 5px; font-size: .82rem; }
+.mp-hint { margin: 0 0 8px; text-align: center; color: #646959; font-size: .8rem; }
+.mp-hint:empty { display: none; }
+.moment-print .rf-actions button {
+  flex: 1;
+  padding: 11px 4px;
+  border-radius: 22px;
+  font-size: .9rem;
+  font-weight: 550;
+}
+.moment-print .rf-primary { background: #486650; }
+@media (max-width: 350px), (max-height:680px) {
+  .rf-dialog.moment-print { padding: 14px; }
+  .moment-print canvas { width: min(100%, calc(var(--phone-height) * .36)); margin-bottom: 6px; }
+  .mp-controls { gap: 0 10px; }
+}
