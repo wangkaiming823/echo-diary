@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN" data-cloud-look="bloom">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#f7f6f0">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+    <title>回声日记 · 试写一个后续</title>
+    <link rel="icon" href="./icon-192.png">
+    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./buddy.css">
+    <link rel="stylesheet" href="./club.css">
+    <link rel="stylesheet" href="./letters.css">
+    <link rel="stylesheet" href="./try.css">
+  </head>
+  <body>
+    <div class="phone-frame">
+      <header class="brand"><b>回声日记</b><span>试写</span><a href="./">写自己的日记 ›</a></header>
+      <main>
+        <section id="story">
+          <div class="cloud-scene" data-scene="sunset"><div class="today-buddy"></div></div>
+          <h1 id="question"></h1>
+          <button id="yesterday">翻看昨天的日记 ›</button>
+          <div id="choices" aria-label="选择一种故事走向"></div>
+          <label class="input-box">
+            <span>今天的后续</span><small>可以直接改写</small>
+            <textarea id="answer" rows="3" maxlength="600" placeholder="后来发生了什么？" autocomplete="off" spellcheck="false"></textarea>
+          </label>
+          <div id="feelings" role="group" aria-label="今天的心情"></div>
+          <button class="next" id="continue">写下后续</button>
+        </section>
+        <section id="after" hidden>
+          <div class="views" role="group" aria-label="回看故事">
+            <button data-view="pair">前后两天</button>
+            <button data-view="days">15 天日记</button>
+            <button data-view="mail">小云朵来信</button>
+          </div>
+          <div id="chapter"></div>
+          <button class="next" id="next-view"></button>
+          <button id="rewrite">换个结局试试</button>
+        </section>
+        <p class="notice">虚构故事，试写内容只留在本页，刷新即清空。</p>
+      </main>
+    </div>
+    <dialog id="page" aria-labelledby="page-title">
+      <header><h2 id="page-title"></h2><button aria-label="关闭">×</button></header>
+      <div id="source"></div>
+    </dialog>
+    <script type="module" src="./try.js"></script>
+  </body>
+</html>

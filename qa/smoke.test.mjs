@@ -167,3 +167,43 @@ test('a due but unread capsule is private until opened, including its image', as
   assert.equal(records[0].response,'我收到啦。')
   assert.deepEqual(Buffer.from(records[0].media[0].data,'base64'), bytes)
 })
+
+test('the 15-day walkthrough never uses personal storage, even after a real draft', async t => {
+  const {page, tab, close, click} = await fixture(t)
+  const marker = '本机未写完的原文'
+  await tab('add')
+  await page.locator('.compose-words').fill(marker)
+  await close()
+  await page.locator('.draft-portal').waitFor()
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith('/try.html')) return
+    for (const key of ['indexedDB', 'localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, key, {get() { throw Error('Unexpected personal storage access ' + key) }})
+    }
+  })
+  await page.goto(new URL('try.html', page.url()).href)
+  await page.locator('#feelings button').first().waitFor()
+  assert.match(await page.locator('#question').innerText(), /阿陶/)
+  assert.ok(!(await page.locator('body').innerText()).includes(marker))
+  await click('#choices button:nth-child(2)')
+  assert.equal(await page.locator('#feelings [aria-pressed=true]').innerText(),'难过')
+  await page.locator('#answer').fill('试写 <b>平静</b> 的一天。')
+  await click('#continue')
+  assert.equal(await page.locator('#chapter b').count(),0)
+  assert.match(await page.locator('#chapter').innerText(), /试写 <b>平静/)
+  await click('#next-view')
+  assert.equal(await page.locator('.dates button').count(),15)
+  await click('#next-view')
+  await click('.lt-tabs button:nth-child(2)')
+  await page.locator('.lt-sources button').first().click()
+  await page.locator('#source p').waitFor()
+  await click('#page button')
+  await page.reload()
+  await page.locator('#choices button').first().waitFor()
+  assert.doesNotMatch(await page.locator('#answer').inputValue(), /<b>平静/)
+  await click('.brand a')
+  await page.locator('.draft-portal').waitFor()
+  await tab('add')
+  await page.locator('.compose-words:not([readonly])').waitFor()
+  assert.equal(await page.locator('.compose-words').inputValue(),marker)
+})

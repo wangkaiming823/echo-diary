@@ -13,7 +13,7 @@ const required = new Set([
   'journal.js','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
   'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
-const optional = new Set(['sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
+const optional = new Set(['try.html','try.js','try.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {
