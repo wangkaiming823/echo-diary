@@ -9,7 +9,7 @@ const excluded = new Set('小心 小时 小事 小路 小区 小店 小组 小�
 export function journalForMemory(rows) {
   const available = rows.filter(row => !row.openAt && inJournal(row) && row.content?.trim())
   const personal = available.filter(row => !isGuestExample(row))
-  return personal.length ? personal : available
+  return personal
 }
 
 function subjects(row) {

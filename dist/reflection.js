@@ -1,4 +1,5 @@
-import {faces,highlights} from './journal.js'
+import {faces,highlights,stamp} from './journal.js'
+import {renderCollection} from './collection.js'
 import {dueCapsules, inJournal, openRecord} from './storage.js'
 import qrcode from './vendor/qrcode.js'
 
@@ -548,7 +549,8 @@ function showLetter(box, record, firstOpening, options) {
     if (focus) input.focus()
   }
   renderReply(!savedText && Boolean(options.onReply))
-  letter.append(past, present)
+  letter.append(past)
+  if (savedText || options.onReply) letter.append(present)
   frame.append(letter)
   box.append(frame)
   if (
@@ -723,7 +725,8 @@ export function mountEcho(root, options = {}) {
   tabs.setAttribute('role', 'group')
   tabs.setAttribute('aria-label', '回声视图')
   const area = el('section')
-  const feed = action('高光', () => select('feed'))
+  const collection = {filter: options.initialFilter || 'all', mood:'', limit:10}
+  const feed = action('日记', () => select('feed'))
   const capsules = action('胶囊', () => select('capsules'))
   const badge = el('em', '', 'echo-due-count')
   capsules.append(badge)
@@ -733,6 +736,11 @@ export function mountEcho(root, options = {}) {
   let firstDue
   const notice = action('', () => openCapsule(firstDue), 'rf-notice')
   root.replaceChildren(tabs, notice, area)
+  if (options.examples) {
+    const demo = el('div',undefined,'book-demo')
+    demo.append(el('span','示例日记 · 仅供浏览'), action('回到我的日记', options.onExitExamples))
+    root.prepend(demo)
+  }
 
   function openCapsule(row) {
     return openEchoCapsule(row, options, title => {
@@ -754,7 +762,7 @@ export function mountEcho(root, options = {}) {
     const count = due.length
     firstDue = due[0]
     notice.hidden = !count
-    if (count) notice.textContent = `✉　${capsuleDeliveryMessage(count)}`
+    if (count) notice.textContent = `✉　${options.examples ? "示例 · " : ""}${capsuleDeliveryMessage(count)}`
     if (dialog?.open && dialog.dataset.sealedId) {
       const current = rows.find(row => row.id === dialog.dataset.sealedId)
       if (!current) dialog.close()
@@ -784,7 +792,8 @@ export function mountEcho(root, options = {}) {
     if (mode === 'capsules') panel.update(rows)
     else {
       panel?.destroy()
-      const destroy = highlights(area, rows, options.onCompose, detail, options.highlightHistory, options.titleFor)
+      const destroy = renderCollection(area,rows,{...options,stamp},collection,detail,
+        (host, entries) => highlights(host, entries, detail, options.highlightHistory, options.titleFor))
       panel = {destroy}
     }
   }
@@ -823,33 +832,70 @@ function daysInWeek(date) {
   const start = monday(date)
   return Array.from({ length: 7 }, (_, i) => shiftDay(start, i))
 }
-function gridFor(days, grouped, open, week = false) {
+function calendarTitle(days, week) {
+  const start = days[0], end = days.at(-1)
+  if (!week) return `${start.getFullYear()} 年 ${start.getMonth() + 1} 月`
+  const stamp = date => dateKey(date).replaceAll('-', '.')
+  const sameYear = start.getFullYear() === end.getFullYear()
+  return stamp(start) + ' – ' + (sameYear ? stamp(end).slice(5) : stamp(end))
+}
+
+// The grid, chart and summary must share the same local dates and visibility rules.
+export function calendarPeriod(rows, cursor, period, now = new Date(), isOpen = openRecord) {
+  const week = period === 'week'
+  const dates = week ? daysInWeek(cursor) : monthDays(cursor.getFullYear(), cursor.getMonth())
+  const groups = dates.map(date => ({
+    date,
+    key: dateKey(date),
+    today: sameDay(date, now),
+    future: date > now,
+    items: [],
+  }))
+  const byDay = new Map(groups.map(group => [group.key, group]))
+  for (const row of rows) {
+    const group = byDay.get(dateKey(new Date(row.time)))
+    if (group && !group.future && isOpen(row) && (!row.openAt || row.seen)) group.items.push(row)
+  }
+  for (const group of groups) {
+    group.items.sort((a, b) => timeOf(b) - timeOf(a))
+    group.mood = group.items.length ? moodOf(group.items[0]) : null
+  }
+  return {
+    title: calendarTitle(dates, week),
+    groups,
+    entries: groups.flatMap(group => group.items),
+    activeDays: groups.filter(group => group.items.length).length,
+  }
+}
+
+function gridFor(groups, showDate) {
   const grid = el('div', undefined, 'rf-grid')
   for (const w of '一二三四五六日') grid.append(el('small', w))
-  if (!week)
-    for (let i = 0; i < (days[0].getDay() + 6) % 7; i++) grid.append(el('span'))
-  for (const date of days) {
-    const rows = grouped.get(dateKey(date)) || [],
-      primary = rows.length ? moodOf(rows[0]) : null
-    const b = action('', () => open(date, rows))
-    b.append(el('span', String(date.getDate())))
-    const face = el('i', primary?.face || '·')
-    face.style.setProperty('--mood', primary?.color || '#eeeae3')
-    b.append(face)
-    if (!week && rows.length > 1) {
-      const count = el('b', String(rows.length), 'rf-day-count')
+  for (let i = 0; i < (groups[0].date.getDay() + 6) % 7; i++) grid.append(el('span'))
+  for (const group of groups) {
+    const { date, key, items, mood, future, today } = group
+    const day = action('', () => showDate(group))
+    day.dataset.day = key
+    day.disabled = future
+    day.append(el('span', String(date.getDate())))
+    const face = el('i', mood?.face || (future ? '' : '＋'))
+    if (mood) face.style.setProperty('--mood', mood.color)
+    else face.className = 'rf-unmarked'
+    day.append(face)
+    if (items.length > 1) {
+      const count = el('b', items.length > 9 ? '9+' : String(items.length), 'rf-day-count')
       count.setAttribute('aria-hidden', 'true')
-      b.append(count)
+      day.append(count)
     }
-    if (sameDay(date, new Date())) b.setAttribute('aria-current', 'date')
-    b.setAttribute(
-      'aria-label',
-      `${shortDay(date)}，${rows.length} 条记录${primary ? '，最近心情' + primary.name : ''}`,
-    )
-    grid.append(b)
+    if (today) day.setAttribute('aria-current', 'date')
+    const state = mood ? `${items.length} 条记录，最近心情${mood.name}` :
+      future ? '尚未到来' : today ? '记下今天' : '补写日记'
+    day.setAttribute('aria-label', `${date.getFullYear()} 年 ${shortDay(date)}，${state}`)
+    grid.append(day)
   }
   return grid
 }
+
 function distribution(rows) {
   const list = el('div', undefined, 'rf-distribution')
   for (const [mood, count] of tally(rows)) {
@@ -859,15 +905,74 @@ function distribution(rows) {
   }
   return list
 }
+
+function calendarReport({ groups, entries, activeDays, title }) {
+  const month = groups.length > 7
+  const report = el('section', undefined, 'rf-chart rf-weekreport')
+  report.setAttribute('aria-label', title + '的记录分布')
+  const header = el('header')
+  header.append(el('h3', month ? `${groups[0].date.getMonth() + 1} 月回声` : '这周的回声'))
+  if (entries.length) header.append(el('span', `${activeDays} 天 · ${entries.length} 条记录`))
+  report.append(header)
+  if (!entries.length) {
+    report.append(el('p', '还没有记录。轻点日历上的 ＋，可以补写那一天。'))
+    return report
+  }
+
+  const bars = el('div', undefined, month ? 'rf-bars rf-bars-dense' : 'rf-bars')
+  const high = Math.max(...groups.map(group => group.items.length))
+  // Each date has an accessible button immediately above the decorative chart.
+  bars.setAttribute('aria-hidden', 'true')
+  for (const group of groups) {
+    const { date, key, mood, items, future } = group
+    const day = date.getDate()
+    const slot = el('div', undefined, 'rf-bar-slot')
+    slot.dataset.day = key
+    const bar = el('div', undefined, 'rf-bar')
+    if (!mood) bar.classList.add(future ? 'rf-bar-future' : 'rf-bar-empty')
+    else {
+      bar.style.setProperty('--mood', mood.color)
+      const ratio = items.length / high
+      if (month) {
+        bar.style.height = `${Math.max(5, ratio * 88)}px`
+        for (const [feeling, count] of tally(items)) {
+          const slice = el('span')
+          slice.style.background = feeling.color
+          slice.style.flex = String(count)
+          bar.append(slice)
+        }
+      } else {
+        bar.style.height = `${48 + ratio * 76}px`
+        bar.append(el('i', mood.face), el('b', String(items.length)))
+      }
+    }
+    const show = !month || day === 1 || day === groups.length || (day % 5 === 0 && day <= groups.length - 3)
+    slot.append(bar, el('small', show ? String(day) : ''))
+    bars.append(slot)
+  }
+  report.append(bars, distribution(entries))
+  return report
+}
+
 export function mountCalendar(root, options = {}) {
-  let rows = options.rows || [],
-    cursor = new Date(),
-    period = 'month',
-    dialog
+  let rows = options.rows || [], period = 'month', selected, dialog, midnight
+  let cursor // No explicit choice yet. Follow the local day, including at month boundaries.
   const isOpen = options.isOpen || openRecord
-  function showDate(date, records) {
+  function markSelection() {
+    root.querySelector('.rf-go-today').disabled = !cursor || sameDay(cursor, new Date())
+    for (const node of root.querySelectorAll('[data-day]')) {
+      const active = node.dataset.day === selected
+      node.classList.toggle('rf-picked', active)
+      if (node.tagName === 'BUTTON') node.setAttribute('aria-pressed', String(active))
+    }
+  }
+  function showDate({ date, key, items: records, future }) {
+    if (future || date > new Date()) return
+    cursor = date
+    selected = key
+    markSelection()
     dialog?.close()
-    if(records.length && options.onDay) {options.onDay(shortDay(date),records);return}
+    if (options.onDay) return options.onDay(shortDay(date), records, new Date(date))
     dialog = modal(shortDay(date))
     dialog.append(distribution(records))
     for (const row of records) {
@@ -882,112 +987,63 @@ export function mountCalendar(root, options = {}) {
         }),
       )
     }
-    if (!records.length)
-      dialog.append(el('p', '当天还没有已打开的记录。', 'rf-empty'))
+    if (!records.length) dialog.append(el('p', '当天还没有已打开的记录。', 'rf-empty'))
   }
   function render() {
-    const grouped = new Map()
-    for (const r of sortNew(rows.filter(row => isOpen(row) && (!row.openAt || row.seen)))) {
-      const key = dateKey(new Date(r.time))
-      if (!grouped.has(key)) grouped.set(key, [])
-      grouped.get(key).push(r)
-    }
-    const week = daysInWeek(cursor),
-      year = cursor.getFullYear(),
-      month = cursor.getMonth()
+    const now = new Date()
+    clearTimeout(midnight)
+    midnight = setTimeout(render, shiftDay(now, 1) - now + 100)
+    if (cursor && cursor > now) cursor = null
+    if (!cursor && selected) selected = dateKey(now)
+    const anchor = cursor || now
+    const data = calendarPeriod(rows, anchor, period, now, isOpen)
     const wrap = el('section', undefined, 'rf-calendar')
-    wrap.append(
-      buttonGroup(
-        [
-          ['week', '周'],
-          ['month', '月'],
-        ],
-        period,
-        (next) => {
-          period = next
-          render()
-        },
-      ),
-    )
+    const tools = el('div', undefined, 'rf-calendar-tools')
+    const tabs = buttonGroup([['week', '周'], ['month', '月']], period, next => {
+      period = next
+      render()
+    })
+    tabs.setAttribute('role', 'group')
+    tabs.setAttribute('aria-label', '日历视图')
+    const today = action('回今天', () => {
+      cursor = null
+      selected = dateKey(new Date())
+      render()
+    }, 'rf-go-today')
+    tools.append(tabs, today)
+    wrap.append(tools)
+
     const range = el('header', undefined, 'rf-range')
-    const move = (dir) => {
-      cursor =
-        period === 'month'
-            ? new Date(year, month + dir, 1)
-            : shiftDay(cursor, dir * 7)
+    const move = dir => {
+      const next = period === 'month'
+        ? new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1)
+        : shiftDay(anchor, dir * 7)
+      const now = new Date()
+      cursor = next > now ? null : next
+      selected = null
       render()
     }
-    const prev = action('‹', () => move(-1)),
-      next = action('›', () => move(1))
-    prev.setAttribute('aria-label', '上一时段')
-    next.setAttribute('aria-label', '下一时段')
-    const title =
-      period === 'month'
-          ? `${year} 年 ${month + 1} 月`
-          : `${shortDay(week[0])} — ${shortDay(week[6])}`
-    range.append(prev, el('strong', title), next)
-    wrap.append(range)
-    const days = period === 'week' ? week : monthDays(year, month)
-    wrap.append(gridFor(days, grouped, showDate, period === 'week'))
-    // 回声卡固定统计到今天为止：周视图看最近 7 天，月视图看最近 30 天，不跟随上方翻页。
-    const span = period === 'month' ? 30 : 7,
-      dense = span > 7,
-      today = new Date(),
-      groups = Array.from({ length: span }, (_, i) => {
-        const d = shiftDay(today, i - span + 1)
-        return {
-          day: d,
-          label: i === span - 1 ? '今天' : `${d.getDate()}日`,
-          items: grouped.get(dateKey(d)) || [],
-        }
-      })
-    const recentRows = groups.flatMap((g) => g.items),
-      recentDays = groups.filter((g) => g.items.length).length,
-      high = Math.max(1, ...groups.map((g) => g.items.length))
-    const report = el('section', undefined, 'rf-chart rf-weekreport')
-    report.append(
-      el('h3', dense ? '本月回声' : '本周回声'),
-      el('small', `${shortDay(groups[0].day)} — ${shortDay(today)}`),
-    )
-    const bars = el('div', undefined, dense ? 'rf-bars rf-bars-dense' : 'rf-bars')
-    for (const [index, group] of groups.entries()) {
-      const count = group.items.length,
-        mood = tally(group.items)[0]?.[0]
-      const slot = el('div', undefined, 'rf-bar-slot'),
-        b = el('div', undefined, 'rf-bar')
-      if (!mood) b.classList.add('rf-bar-empty')
-      if (dense) {
-        // 30 根柱子放不下表情：用心情颜色画细柱，日期每 5 天标一次。
-        b.style.height = `${count ? 14 + (130 * count) / high : 6}px`
-        if (mood) b.style.setProperty('--mood', mood.color)
-      } else {
-        b.style.height = `${count ? 48 + (96 * count) / high : 6}px`
-        if (mood) {
-          const dot = el('i', mood.face)
-          dot.style.setProperty('--mood', mood.color)
-          b.append(dot, el('b', String(count)))
-        }
-      }
-      slot.setAttribute(
-        'aria-label',
-        `${group.label} ${count} 条${mood ? '，' + mood.name : ''}`,
-      )
-      const showLabel = !dense || index === span - 1 || (span - 1 - index) % 5 === 0
-      slot.append(b, el('small', showLabel ? group.label : ''))
-      bars.append(slot)
-    }
-    report.append(bars)
-    if (recentRows.length) {
-      report.append(
-        el(
-          'p',
-          `你在 ${recentDays} 天里留下了 ${recentRows.length} 条记录，${tally(recentRows)[0][0].name}出现得最多。`,
-        ),
-        distribution(recentRows),
-      )
-    } else report.append(el('p', `过去${dense ? '三十' : '七'}天还没有已打开的记录。`))
-    wrap.append(report)
+    const prev = action('‹', () => move(-1))
+    const next = action('›', () => move(1))
+    prev.setAttribute('aria-label', period === 'month' ? '上个月' : '上一周')
+    next.setAttribute('aria-label', period === 'month' ? '下个月' : '下一周')
+    next.disabled = data.groups.some(group => group.today)
+    const title = el('strong', data.title)
+    title.setAttribute('aria-live', 'polite')
+    range.append(prev, title, next)
+    wrap.append(range, gridFor(data.groups, showDate), calendarReport(data))
+    // Keep keyboard navigation in place across refreshes and period changes.
+    const controls = '.rf-calendar-tools button, .rf-range button'
+    const focus = root.querySelector('button:focus')
+    const day = focus?.dataset.day
+    const control = focus ? [...root.querySelectorAll(controls)].indexOf(focus) : -1
     root.replaceChildren(wrap)
+    markSelection()
+    if (focus) {
+      const target = day ? wrap.querySelector(`.rf-grid [data-day="${day}"]`) : wrap.querySelectorAll(controls)[control]
+      const restore = target?.disabled ? wrap.querySelector('[aria-current="date"]') : target
+      restore?.focus({ preventScroll: true })
+    }
   }
   render()
   return {
@@ -996,6 +1052,7 @@ export function mountCalendar(root, options = {}) {
       render()
     },
     destroy() {
+      clearTimeout(midnight)
       dialog?.close()
     },
   }
@@ -1025,7 +1082,7 @@ const palettes = {
   },
   stars: {
     name: '星夜',
-    plus: true,
+    illustrated: true,
     background: '#131c36',
     ink: '#fff8e8',
     accent: '#ffdfab',
@@ -1036,7 +1093,7 @@ const palettes = {
   },
   sakura: {
     name: '花信',
-    plus: true,
+    illustrated: true,
     background: '#f6c9c0',
     ink: '#5a3439',
     accent: '#954651',
@@ -1047,8 +1104,8 @@ const palettes = {
   },
 }
 
-export function canExportTheme(id, plus) {
-  return Object.hasOwn(palettes, id) && (!palettes[id].plus || plus === true)
+export function canExportTheme(id) {
+  return Object.hasOwn(palettes, id)
 }
 
 export function shareCardRows(rows, from, to) {
@@ -1231,8 +1288,8 @@ function drawCard(canvas, rows, from, to, theme, quote) {
   const colors = tally(rows)
   const specimens = rows.slice(0, 24)
   specimens.forEach((row, i) => {
-    const x = 145 + (i % 6) * 121 + (palette.plus ? Math.max(0,6-specimens.length)*60.5 : 0),
-      y = 421 + Math.floor(i / 6) * 83 + (palette.plus ? (4-Math.ceil(specimens.length/6))*32 : 0),
+    const x = 145 + (i % 6) * 121 + (palette.illustrated ? Math.max(0,6-specimens.length)*60.5 : 0),
+      y = 421 + Math.floor(i / 6) * 83 + (palette.illustrated ? (4-Math.ceil(specimens.length/6))*32 : 0),
       mood = moodOf(row)
     c.save()
     c.translate(x, y)
@@ -1287,13 +1344,10 @@ export function mountShare(root, options = {}) {
     to.value = previous?.to || dateKey(new Date())
     const dates = el('div', undefined, 'rf-card-dates')
     dates.append(control('开始日期', from), control('结束日期', to))
-    let theme = previous?.theme || 'paper'
+    let theme = canExportTheme(previous?.theme) ? previous.theme : 'paper'
     const themes = el('div', undefined, 'rf-themes')
     themes.setAttribute('role','group')
     themes.setAttribute('aria-label','卡片主题')
-    const unlocked = () => canExportTheme(
-      theme, typeof options.plus === 'function' ? options.plus() : options.plus,
-    )
     for (const [id, p] of Object.entries(palettes)) {
       const opt = action('', () => {
         theme = id
@@ -1301,9 +1355,9 @@ export function mountShare(root, options = {}) {
           button.setAttribute('aria-pressed',String(opt === button))
         paint(false)
       })
-      opt.setAttribute('aria-label',p.name + (p.plus ? '，会员主题' : ''))
+      opt.setAttribute('aria-label',p.name)
       opt.setAttribute('aria-pressed',String(id === theme))
-      const swatch = el('i',p.plus ? '✦' : '')
+      const swatch = el('i',p.illustrated ? '✦' : '')
       swatch.style.background = p.background
       swatch.style.color = p.ink
       opt.append(swatch,el('span',p.name))
@@ -1326,7 +1380,6 @@ export function mountShare(root, options = {}) {
     status.setAttribute('role', 'status')
     function download() {
       if (!file) return
-      if (!unlocked()) return paint(false)
       if (globalThis.echoDevice)
         return globalThis.echoDevice.share(file, file.name).catch(() => {
           status.textContent = '分享已取消或未完成。'
@@ -1343,7 +1396,6 @@ export function mountShare(root, options = {}) {
         '分享卡片',
         async () => {
           if (!file) return
-          if (!unlocked()) return paint(false)
           if (globalThis.echoDevice) return download()
           if (!navigator.canShare?.({ files: [file] })) {
             download()
@@ -1359,10 +1411,6 @@ export function mountShare(root, options = {}) {
         },
         'rf-primary',
       )
-    const upgrade = action('查看会员权益', () => {
-      box.close()
-      options.onPlus?.(()=>launch({theme,from:from.value,to:to.value}))
-    },'rf-primary')
     function paint(autoQuote) {
       const version = ++generation
       file = null
@@ -1370,12 +1418,9 @@ export function mountShare(root, options = {}) {
       quoteLabel.hidden = hide.checked
       const valid = from.value && to.value && from.value <= to.value
       const chosen = valid ? shareCardRows(rows,from.value,to.value) : []
-      const locked = !unlocked()
-      save.hidden = share.hidden = locked
-      upgrade.hidden = !locked || !options.onPlus
       status.textContent = valid
         ? chosen.length
-          ? locked ? '会员主题预览，开通后可保存和分享。' : ''
+          ? ''
           : '所选日期没有可导出的记录。'
         : '请选择有效的起止日期。'
       canvas.hidden = !chosen.length
@@ -1397,9 +1442,8 @@ export function mountShare(root, options = {}) {
         theme,
         hide.checked ? '' : quote.value,
       )
-      if (locked) return
       canvas.toBlob((blob) => {
-        if (version !== generation || !box.open || !unlocked()) return
+        if (version !== generation || !box.open) return
         if (!blob) {
           status.textContent = '图片生成失败，请重试。'
           return
@@ -1417,7 +1461,7 @@ export function mountShare(root, options = {}) {
     hide.onchange = () => paint(false)
     quote.oninput = () => paint(false)
     const actions = el('div', undefined, 'rf-actions')
-    actions.append(save, share, upgrade)
+    actions.append(save, share)
     picker.append(dates, themes, privacy, quoteLabel)
     box.append(picker, canvas, status, actions)
     box.addEventListener(

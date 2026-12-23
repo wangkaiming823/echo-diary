@@ -42,7 +42,7 @@ test('封存正文、摘要、语音和回应在到期前不返回，备份排�
     const sealed=await (await call('records/sealed')).json();
     for(const k of ['media','content','summary','response','fields','themes'])assert.equal(k in sealed.record,false);
     assert.equal((await call('records/sealed','PATCH',{revision:1,openAt:0})).status,423);
-    assert.deepEqual((await (await call('backup')).json()).records,[]);
+    assert.deepEqual(await (await call('backup')).json(),{version:1,records:[],excludedLocked:1,excludedUnseen:0});
     assert.equal((await call('records/sealed','GET',undefined,'b')).status,404);
     Date.now=()=>time+16000;
     const opened=await (await call('records/sealed')).json();
@@ -50,11 +50,37 @@ test('封存正文、摘要、语音和回应在到期前不返回，备份排�
     assert.deepEqual(opened.record.fields,secret.fields);
     assert.deepEqual(opened.record.themes,secret.themes);
     assert.equal(opened.record.media[0].data,'YQ==');
-    const saved=await (await call('records/sealed','PATCH',{revision:1,response:'打开了'})).json();
+    assert.deepEqual(await (await call('backup')).json(),{version:1,records:[],excludedLocked:0,excludedUnseen:1});
+    const saved=await (await call('records/sealed','PATCH',{revision:1,response:'打开了',seen:true})).json();
     assert.equal(saved.record.response,'打开了'); assert.equal(saved.record.revision,2);
+    assert.deepEqual(await (await call('backup')).json(),{version:1,records:[saved.record],excludedLocked:0,excludedUnseen:0});
     assert.equal((await call('records/sealed','DELETE',{revision:1})).status,409);
     assert.equal((await call('records/sealed','DELETE',{revision:2})).status,200);
   } finally {Date.now=originalNow;}
+});
+
+test('补记保留原日期，未来时钟误差受限，补记不能绕过胶囊期限',async t=>{
+  const call=setup();
+  let now=Date.UTC(2026,11,12);
+  t.mock.method(Date,'now',()=>now);
+  const save=(id,time,openAt=0)=>call('records','POST',{id,content:id,time,openAt});
+  const old=Date.UTC(2024,1,29,9,30);
+  assert.equal((await (await save('leap',old)).json()).record.time,old);
+  assert.equal((await (await save('epoch',0)).json()).record.time,0);
+  assert.equal((await save('negative',-1)).status,400);
+  assert.equal((await (await save('drift',now+300000)).json()).record.time,now);
+  assert.equal((await save('future',now+300001)).status,400);
+  assert.equal((await save('stale',old,old+1)).status,400);
+  assert.equal((await (await save('unread',old,now+1000)).json()).record.locked,true);
+  assert.equal((await (await save('locked',old,now+2000)).json()).record.locked,true);
+  now+=1000;
+  const mixed=await (await call('backup')).json();
+  assert.deepEqual(mixed.records.map(row=>row.id),['drift','leap','epoch']);
+  assert.equal(mixed.excludedLocked,1);
+  assert.equal(mixed.excludedUnseen,1);
+  const legacy={id:'legacy',content:'来自旧设备的记录',time:now+86400000};
+  assert.equal((await (await call('restore','POST',{version:1,records:[legacy]})).json()).added,1);
+  assert.equal((await (await call('records/legacy')).json()).record.time,legacy.time);
 });
 
 test('拒绝匿名访问、跨站写入并在恢复失败时保留原数据',async()=>{

@@ -1,5 +1,4 @@
-import { mountSponsor } from './sponsor.js'
-import { memberRow } from './club.js'
+import { journeyCounts, backupFiles, backupLinks, restoreLinks } from './collection.js'
 import { profileIcon } from './vendor/profile-icons.js'
 import { localAISetting } from './local-ai.js'
 import { mountShare } from './reflection.js'
@@ -118,13 +117,25 @@ export function mountProfile(root, options) {
       'p',
       cloud
         ? '云账号 · ' + (session?.user?.name || accountLabel)
-        : '本机账号 · ' + accountLabel,
+        : '仅存本机 · 请定期备份',
     ),
   )
 
   const header = element('header')
   header.append(avatarBox, bio)
-  identity.append(header)
+  const counts = element('div')
+  counts.className = 'personal-counts'
+  function renderCounts(rows) {
+    const values = journeyCounts(rows, options.favorites.read())
+    counts.replaceChildren()
+    for (const [key, label] of [['days','记录天数'],['notes','日记'],['capsules','胶囊'],['saved','收藏']]) {
+      const go = button('',()=>options.onCollection(key))
+      go.append(element('strong', String(values[key])),element('span',label))
+      counts.append(go)
+    }
+  }
+  renderCounts(options.rows)
+  identity.append(header, counts)
   const editor = element('details')
   const editRow = element('summary', '编辑个人资料')
   decorateRow(editRow,'pencil')
@@ -323,33 +334,53 @@ export function mountProfile(root, options) {
   fileInput.type = 'file'
   fileInput.accept = '.json,application/json'
   fileInput.hidden = true
-  const backup = button('下载备份', async () => {
+  const choices = element('div')
+  choices.className = 'book-choice'
+  const backupDate = () => new Date().toLocaleDateString('sv-SE')
+  async function download(blob, name) {
+    if (globalThis.echoDevice) return globalThis.echoDevice.share(blob, name)
+    const link = element('a')
+    const url = URL.createObjectURL(blob)
+    link.href = url
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+  const backup = button('准备备份', async () => {
     backup.disabled = true
+    choices.replaceChildren()
+    storageStatus.textContent = '正在整理已打开的记录…'
     try {
-      if (globalThis.echoDevice && !window.confirm('备份含有未加密的日记和附件，不包含未到期的胶囊。请只保存到可信位置。继续吗？')) return
       const data = await store.backup()
-      const blob = new Blob([JSON.stringify(data)], {
-        type: 'application/json',
-      })
-      if (globalThis.echoDevice) {
-        await globalThis.echoDevice.share(blob, '回声日记-' + new Date().toISOString().slice(0, 10) + '.json')
-        storageStatus.textContent = '请妥善保管备份文件，里面含有私人日记。'
-        return
+      if (!alive) return
+      data.links = backupLinks(data.records, options.rows, localStorage, options.scope)
+      const favorites = options.favorites.read()
+      const ids = new Map(options.rows.map(row => [row.sourceId || row.id, row.id]))
+      for (const row of data.records) {
+        if (favorites.has(ids.get(row.id) || row.id)) row.favorite = true
       }
-      const link = element('a'),
-        url = URL.createObjectURL(blob)
-      link.href = url
-      link.download =
-        '回声日记-' + new Date().toISOString().slice(0, 10) + '.json'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
-      storageStatus.textContent =
-        '已导出 ' +
-        data.records.length +
-        ' 条记录' +
-        (data.excludedLocked
-          ? '，另有 ' + data.excludedLocked + ' 颗胶囊尚未到期。'
-          : '。')
+      const parts = data.records.length ? backupFiles(data) : []
+      const excluded = [
+        data.excludedLocked && data.excludedLocked+' 颗未到期',
+        data.excludedUnseen && data.excludedUnseen+' 颗未拆开',
+      ].filter(Boolean)
+      storageStatus.textContent = (data.records.length ? '共 '+data.records.length+' 条可备份。' : '还没有可备份的记录。') +
+        (excluded.length ? '已排除'+excluded.join('、')+'的胶囊。' : '') +
+        (parts.length > 1 ? '请分别下载并逐份恢复。' : '')
+      parts.forEach((blob,i) => {
+        const suffix = parts.length>1 ? '-'+(i+1)+'-共'+parts.length+'份' : ''
+        const name = '回声日记-'+backupDate()+suffix+'.json'
+        const save = button(parts.length>1 ? '下载第 '+(i+1)+' 份' : '下载备份', async () => {
+          save.disabled = true
+          try {
+            await download(blob, name)
+            save.textContent = '再次保存'+(suffix?'第 '+(i+1)+' 份':'')
+          } catch {
+            storageStatus.textContent = '文件未保存，请重试。'
+          } finally { save.disabled = false }
+        })
+        choices.append(save)
+      })
     } catch (error) {
       storageStatus.textContent = error.message || '导出失败，请重试'
     } finally {
@@ -357,10 +388,16 @@ export function mountProfile(root, options) {
     }
   })
   const restore = button('从备份恢复', () => fileInput.click())
+  function clearPreview() {
+    choices.replaceChildren()
+    storageStatus.textContent = ''
+  }
+  storage.ontoggle = () => { if (!storage.open) clearPreview() }
   fileInput.onchange = async () => {
     const file = fileInput.files[0]
     if (!file) return
     restore.disabled = true
+    clearPreview()
     try {
       if (file.size > 80 * 1024 * 1024) throw Error('备份文件不能超过 80 MB')
       let data
@@ -369,12 +406,36 @@ export function mountProfile(root, options) {
       } catch {
         throw Error('请选择有效的 JSON 备份')
       }
-      const result = await store.restore(data)
       if (!alive) return
-      await options.onRestore?.()
-      storageStatus.textContent =
-        '已恢复 ' + (result.added ?? result.imported ?? 0) + ' 条记录。'
-      capacityInfo()
+      if (data?.version !== 1 || !Array.isArray(data.records)) throw Error('请选择回声日记的备份文件')
+      const confirm = button('确认恢复', async () => {
+        if (!alive) return
+        confirm.disabled = restore.disabled = backup.disabled = true
+        choices.replaceChildren()
+        storageStatus.textContent = '正在恢复…'
+        try {
+          const result = await store.restore(data)
+          if (!alive) return
+          await options.onRestore?.()
+          if (!alive) return
+          const favorites = new Set(data.records.filter(r=>r?.favorite===true).map(r=>r.id))
+          const count = result.added ?? result.imported ?? 0
+          const skipped = data.records.length - count
+          storageStatus.textContent = '已恢复 '+count+' 条记录。'+(skipped?'跳过 '+skipped+' 条已有或示例记录。':'')
+          try {
+            restoreLinks(data, options.rows, localStorage, options.scope)
+          } catch { storageStatus.textContent += '日记后续关联未能恢复。' }
+          try {
+            options.favorites.merge(options.rows.filter(row=>favorites.has(row.sourceId || row.id)).map(row=>row.id))
+            renderCounts(options.rows)
+          } catch { storageStatus.textContent += '收藏标记未能恢复。' }
+          capacityInfo()
+        } catch (error) {
+          storageStatus.textContent = error.message || '恢复失败，请检查备份文件'
+        } finally { restore.disabled = backup.disabled = false }
+      })
+      storageStatus.textContent = '将 '+data.records.length+' 条记录合并到'+(cloud?'云账号':'本机账号')+'「'+accountLabel+'」。已有记录不会被替换。'
+      choices.append(confirm,button('取消',clearPreview))
     } catch (error) {
       storageStatus.textContent = error.message || '恢复失败，请检查备份文件'
     } finally {
@@ -395,11 +456,12 @@ export function mountProfile(root, options) {
   capacityInfo()
   storage.append(
     capacity,
-    element('p', '备份包含已打开记录的原文与附件。恢复时会跳过已有记录。'),
+    element('p', '备份含未加密的原文、附件、后续关联和收藏标记，请妥善保管。未拆的胶囊不会导出。'),
     backup,
     restore,
     fileInput,
     storageStatus,
+    choices,
   )
 
   const accounts = section('账号','contact-round')
@@ -441,35 +503,29 @@ export function mountProfile(root, options) {
   accounts.append(
     accountAction('退出登录', options.logoutHref, options.onLogout),
   )
-  const membership=element('div')
-  const rewards=button('',options.onCheckIn)
-  rewards.className='rw-profile'
-  const ad=element('div')
-  let removeAd
-  function renderMembership(){
-    const state=options.club()
-    membership.replaceChildren(memberRow(state,options.onPlus))
-    rewards.replaceChildren(element('span','每日签到'),element('small','已集 '+state.days+' / 10　›'))
-    if(state.plus) {
-      removeAd?.()
-      removeAd=null
-    } else if(!removeAd) {
-      removeAd=mountSponsor(ad,{onPlus:options.onPlus})
-    }
+  const rewards = button('', options.onCheckIn)
+  rewards.className = 'rw-profile'
+  function renderStamps() {
+    const {days} = options.club()
+    rewards.replaceChildren(element('span','云朵收集册'),element('small','已集 '+days+' / 10　›'))
   }
-  renderMembership()
-  area.append(identity,membership,rewards,shareArea,settings,storage,accounts,ad)
+  renderStamps()
+  const examples = button('看看示例日记',options.onExamples)
+  examples.className = 'book-examples'
+  area.append(identity,rewards,shareArea,settings,storage,accounts,examples)
 
   return {
     update(rows) {
-      renderMembership()
+      options.rows = rows
+      renderStamps()
+      renderCounts(rows)
+
       share.update(rows)
     },
     destroy() {
       alive = false
       avatarVersion++
       disposeLocalAI()
-      removeAd?.()
       share.destroy()
     },
   }

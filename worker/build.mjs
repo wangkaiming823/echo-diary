@@ -10,10 +10,10 @@ const manifest = await readFile(join(project,'.openai','hosting.json'),'utf8');
 const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
-  'journal.js','memory.js','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
+  'journal.js','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
   'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
-const optional = new Set(['sw.js']);
+const optional = new Set(['sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {
@@ -28,7 +28,7 @@ async function inspect(directory, prefix='') {
 assert.equal(await realpath(dist),join(await realpath(project),'dist'));
 await inspect(dist);
 for(const file of required) assert.ok(staticFiles.includes(file),'Missing public asset: '+file);
-const mimes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.txt':'text/plain; charset=utf-8'};
+const mimes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.txt':'text/plain; charset=utf-8'};
 const assets={};
 for(const name of staticFiles.sort()) {
   const bytes=await readFile(join(dist,name));

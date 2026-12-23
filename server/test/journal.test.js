@@ -127,6 +127,13 @@ test('enrichment preserves negation, caps titles by code point and normalizes ru
   assert.equal(normalizeTitle(emoji, emoji), '')
 })
 
+test('short titles end on a complete clause when one is available', () => {
+  assert.equal(localEnrichment('好开心，和小满绕着小河散步，路过一家开到深夜的书店。').summary, '和小满绕着小河散步')
+  assert.equal(localEnrichment('昨天和室友散步，风很轻，心情很平静。').summary, '昨天和室友散步')
+  assert.equal(localEnrichment('今天并没有去爬山，朋友也没有从远方回来。').summary, '今天并没有去爬山')
+  assert.equal(localEnrichment('今天很开心。').summary, '今天很开心')
+})
+
 test('fallback metadata remains valid when a negation precedes a split or there are no topics', () => {
   for (const content of ['并不是我觉得开心。', '不是我打算休息。', '今天一点都不开心', '', '🎹']) {
     const {fields, themes} = localEnrichment(content)

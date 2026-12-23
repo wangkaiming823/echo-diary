@@ -1,11 +1,3 @@
-.club-banner,.club-hero {
-  width:100%; display:flex; align-items:center; justify-content:space-between;
-  text-align:left; color:#34473f; background:radial-gradient(ellipse at 95% 0%,#f7e5b2,transparent 45%),linear-gradient(112deg,#e0ecdf,#eceddb);
-  padding:15px 16px; border-radius:18px; gap:6px;
-}
-.club-banner strong,.club-hero strong {display:block; font:bold 1.2rem/1.35 "Songti SC",serif;letter-spacing:.03em}
-.club-banner small {display:block;color:#4b6053;font-size:.77rem;margin-top:3px}
-.club-pill {white-space:nowrap;padding:7px 11px;background:#fffaf0e0;border-radius:32px;font-size:.78rem}
 .club-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 2px}
 .club-item {padding:6px 0 14px;display:grid;justify-items:center;gap:2px;border:2px solid transparent;border-radius:22px;background:#f0efe7}
 .club-item[aria-pressed=true] {border-color:#66836c;background:#e9f1e6}
@@ -13,18 +5,6 @@
 .club-item:nth-child(4):not([aria-pressed=true]) {background:#f9e9e5}
 .club-item small {font-size:.8rem;color:#56655c}
 .club-thumbnail .buddy {--bd-size:min(110px,31vw)}
-.club-hero {padding:8px 8px 8px 18px; background:radial-gradient(ellipse at 90% 0%,#e6d8fc,transparent 60%),#e4ebfa}
-.club-hero strong {font-size:1.4rem}
-.club-hero p,.club-fine {font-size:.84rem;color:#61685f;margin:5px 0}
-.club-sheet {display:grid;gap:9px;margin-top:10px}
-.club-feature {padding:6px 2px;display:flex;align-items:baseline;gap:10px;justify-content:space-between;text-align:left}
-.club-feature strong {flex-shrink:0;font-size:.9rem}
-.club-feature span {text-align:right;font-size:.82rem;color:#5b655d}
-.club-price,.club-fine {text-align:center;line-height:1.6;margin:3px}
-.club-price {color:#414d46;font-weight:600;font-size:.94rem}
-.club-trial {width:100%;border-radius:28px;background:#405e51;color:white;min-height:48px;font-weight:600}
-.club-back {background:none;color:#405e51}
-
 /* Today */
 #homeDate {color:#617265;font-size:.86rem;font-weight:500}
 .today-page {display:grid;gap:14px;margin-top:10px}
@@ -37,7 +17,7 @@
 .today-page .prompt h2 {font-size:1.14rem;line-height:1.48;margin:2px 0 0;letter-spacing:.012em}
 #dailyNote {margin:3px 0 8px;color:#6e7a6c;font-size:.81rem;min-height:25px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
 #dailyNote button {padding:3px 6px;color:#32604d;font-weight:600;background:none}
-#moodStrip {display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin:0 -4px}
+#moodStrip {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:0}
 #moodStrip button {display:grid;place-items:center;gap:3px;font-size:.8rem;padding:3px 0;background:none}
 #moodStrip svg {display:block;width:min(11vw,44px);transition:transform .16s ease}
 #moodStrip button:is(:hover,:focus-visible) svg {transform:translateY(-3px) rotate(-6deg)}
@@ -89,3 +69,29 @@
   background:linear-gradient(145deg,#f6d5d1,#fff3d9 88%);
   --hill0:#ead0c0;--hill1:#dac2b8;--hill2:#acbea0;
 }
+
+/* Match the sky to local time. A chosen flower crown or nightcap keeps its own scene. */
+.cloud-scene[data-scene=morning] {
+  background:linear-gradient(165deg,#cfe6eb,#ffeed7 70%,#ffd293);
+}
+.cloud-scene[data-scene=sunset] {
+  background:linear-gradient(160deg,#e0dded,#ffd4bc 65%,#ffefbb);
+  --hill0:#d3d6b5; --hill1:#b1c9aa; --hill2:#91b59d; --hill3:#ffe4bb;
+}
+.cloud-scene[data-scene=sunset] .sky-day circle { transform:translateY(20px); }
+:root:not([data-cloud-look=night]):not([data-cloud-look=bloom]) [data-scene=evening] {
+  background:linear-gradient(155deg,#364870,#6f81a4 68%,#d4afaf);
+  --hill0:#8893a8; --hill1:#637e94; --hill2:#476675; --hill3:#adc0cf;
+}
+:root:not([data-cloud-look=bloom]) [data-scene=evening] .sky-day {display:none}
+:root:not([data-cloud-look=bloom]) [data-scene=evening] .sky-night {display:inline}
+.day-question {
+  display:flex; align-items:center; gap:5px; padding:3px 4px 3px 0;
+  background:#eaeee5; border-radius:20px; overflow:hidden;
+}
+.day-question button { background:transparent; color:#41574a; font-size:.8rem; padding:8px 12px; }
+.day-question button:last-child {flex:none; min-height:44px; color:#526d5a}
+#dailyQuestion { flex:1; min-width:0; display:grid; gap:4px; text-align:left; padding:10px 0 10px 16px; }
+#dailyQuestion span {font-size:.75rem; color:#556a56}
+#dailyQuestion span::before {content:'✎'; display:inline-block; font-size:.98rem; margin-right:6px}
+#dailyQuestion strong {font-size:.93rem; font-weight:550; color:#304336; text-wrap:pretty}

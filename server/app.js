@@ -264,10 +264,13 @@ export function createApp({
     }
     if (path === '/api/backup' && method === 'GET') {
       const records = listRecords(db, owner, now)
+      const unlocked = records.filter((row) => !row.locked)
+      const visible = unlocked.filter((row) => !row.openAt || row.seen)
       return {
         version: 1,
-        records: records.filter((r) => !r.locked),
-        excludedLocked: records.filter((r) => r.locked).length,
+        records: visible,
+        excludedLocked: records.length - unlocked.length,
+        excludedUnseen: unlocked.length - visible.length,
       }
     }
     if (path === '/api/restore' && method === 'POST') {

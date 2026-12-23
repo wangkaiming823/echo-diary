@@ -11,3 +11,86 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(clients.openWindow('/?tab=echo'))
 })
+
+// Only the standalone, local-first web app needs an offline shell.
+// Other deployments use this worker exclusively for capsule notifications.
+const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname) &&
+  self.location.search === '?shell=1'
+if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
+  const prefix = 'echo-diary-shell-'
+  const cacheName = prefix + 'v1'
+  const paths = new Set([
+    '/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
+    '/styles.css', '/compose.css', '/buddy.css', '/reflection.css', '/density.css',
+    '/club.css', '/letters.css', '/rewards.css', '/collection.css',
+    '/app.js', '/journal.js', '/memory.js', '/club.js', '/rewards.js', '/letters.js',
+    '/buddy.js', '/enrichment.js', '/enrich-client.js', '/local-ai.js', '/compose.js',
+    '/reflection.js', '/profile.js', '/storage.js', '/collection.js',
+    '/vendor/profile-icons.js', '/vendor/qrcode.js',
+  ])
+  const types = {
+    '/': ['text/html'],
+    js: ['text/javascript', 'application/javascript'],
+    css: ['text/css'],
+    webmanifest: ['application/manifest+json', 'application/json'],
+    png: ['image/png'],
+  }
+  function cacheable(path, response) {
+    const type = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()
+    return response.status === 200 && !response.redirected &&
+      types[path.split('.').pop()]?.includes(type) &&
+      !/\b(private|no-store)\b/i.test(response.headers.get('Cache-Control') || '')
+  }
+
+  // Construct a clean public request. Never persist a visitor's headers, URL
+  // parameters, credentials, personal records or API responses alongside the UI.
+  const load = path => fetch(path, {
+    credentials: 'omit', cache: 'no-cache', redirect: 'error', referrerPolicy: 'no-referrer',
+  })
+  self.addEventListener('install', event => {
+    event.waitUntil((async () => {
+      const assets = await Promise.all([...paths].map(async path => {
+        const response = await load(path)
+        if (!cacheable(path, response)) throw Error('无法离线保存 ' + path)
+        return [path, response]
+      }))
+      const cache = await caches.open(cacheName)
+      await Promise.all(assets.map(([path, response]) => cache.put(path, response)))
+    })())
+  })
+  self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name)
+      }
+      await clients.claim()
+    })())
+  })
+  self.addEventListener('fetch', event => {
+    const request = event.request
+    if (request.method !== 'GET' || request.headers.has('Range') ||
+        request.headers.has('Authorization') || request.cache === 'no-store') return
+    const url = new URL(request.url)
+    if (url.origin !== self.location.origin) return
+    // The notification deep link starts the same shell. No URL parameters
+    // go to the cache or the network, the app reads this tab from location.
+    if (url.href !== url.origin + url.pathname && url.href !== url.origin + '/?tab=echo') return
+    const path = url.pathname === '/index.html' ? '/' : url.pathname
+    if (!paths.has(path)) return
+
+    // Check the network before opening a cached copy, even if the SW script did
+    // not change in the latest release. A cache write must not block rendering.
+    const network = load(path)
+    event.waitUntil(network.then(async response => {
+      if (!cacheable(path, response)) return
+      const copy = response.clone()
+      const cache = await caches.open(cacheName)
+      await cache.put(path, copy)
+    }).catch(() => {}))
+    event.respondWith(network.catch(() => null).then(async response => {
+      if (response && response.status < 500) return response
+      const cached = await caches.match(path, { cacheName }).catch(() => null)
+      return cached || response || Response.error()
+    }))
+  })
+}

@@ -3,7 +3,24 @@
   --ink: #354439;
   --sage: var(--accent, #738d78);
   color: var(--ink);
-  padding: 12px 0 10px;
+  padding: 6px 0;
+}
+dialog.voice-sheet {
+  height: min(calc(var(--phone-height) * .96), max(37rem, calc(var(--phone-height) * .71)));
+}
+.echo-composer .compose-buddy {
+  min-height: clamp(60px, 10dvh, 96px);
+  align-items: center;
+}
+.echo-composer .compose-buddy .buddy {
+  --bd-size: clamp(62px, 10dvh, 94px);
+}
+.compose-date {
+  display: block;
+  text-align: center;
+  font-size: .85rem;
+  color: #506450;
+  margin-top: 4px;
 }
 .echo-composer [hidden] {
   display: none !important;
@@ -18,7 +35,7 @@
 }
 .echo-composer button:disabled {
   opacity: 0.58;
-  cursor: wait;
+  cursor: not-allowed;
 }
 .voice-controls {
   text-align: center;
@@ -93,30 +110,33 @@
   display: block;
   width: 100%;
   min-height: 90px;
-  padding: 15px;
-  line-height: 1.65;
+  padding: 10px 14px;
+  line-height: 1.55;
+  font-size: max(1rem, 16px);
+  resize: vertical;
   color: var(--ink);
   background: #fffcf7;
   border: 1px solid #dcded2;
   border-radius: 15px;
 }
-.today-compose .compose-words {
-  min-height: 72px;
-}
-.full-compose .compose-words {
-  min-height: 160px;
+.echo-composer .compose-words:focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
 }
 .full-compose .voice-controls {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   text-align: left;
-  margin: 8px 0 16px;
+  margin: 2px 0 8px;
 }
 .full-compose .voice-label {
   margin: 0;
+  text-wrap: balance;
 }
 .full-compose .compose-mic {
+  flex-shrink: 0;
   width: 46px;
   height: 46px;
   border-width: 3px;
@@ -124,15 +144,54 @@
 .full-compose .mic-glyph {
   scale: 0.72;
 }
+.compose-prompt {
+  display: flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--sage) 9%, #fffdf7);
+  border-radius: 14px;
+  padding: 3px 4px 3px 12px;
+  margin: 0 0 8px;
+}
+.compose-question {
+  flex: 1;
+  font-size: .86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.echo-composer .compose-prompt .compose-link {
+  min-width: 34px;
+  min-height: 36px;
+  padding: 4px;
+  font-size: .8rem;
+}
+.echo-composer .compose-prompt .prompt-next {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.echo-composer .compose-prompt .prompt-hide {
+  font-size: 1.15rem;
+}
+.compose-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: #556754;
+  padding-top: 2px;
+}
+.compose-tools .compose-draft-state {
+  margin-inline-start: auto;
+  font-size: .75rem;
+  color: #606c60;
+}
 .echo-composer .attachment-label {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
   position: relative;
-  margin: 12px 0 4px;
-  padding: 8px 14px;
-  border: 1px dashed #aab8a5;
-  border-radius: 30px;
+  min-height: 40px;
+  padding-inline: 4px;
   font-size: 0.86em;
 }
 .attachment-input {
@@ -178,17 +237,28 @@
   white-space: nowrap;
 }
 .compose-review {
-  margin: 14px 0;
+  margin: 4px 0;
 }
 .echo-composer .compose-mood,
 .echo-composer .capsule-delay {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 3px;
   flex-wrap: wrap;
   font-size: 0.85em;
-  margin: 10px 0;
+  margin: 4px 0 8px;
+}
+.echo-composer .mood-choices {
+  width: 100%;
+  margin: 4px 0;
+}
+.echo-composer .mood-option {
+  background: #f6f5ef;
+  min-height: 48px;
+}
+.echo-composer .mood-option[aria-pressed=true] {
+  background: color-mix(in srgb, var(--sage) 16%, #fffdf7);
 }
 .echo-composer .compose-mood select,
 .echo-composer .capsule-delay select {
@@ -205,7 +275,7 @@
   gap: 8px;
 }
 .compose-actions button {
-  min-height: 42px;
+  min-height: 44px;
 }
 .compose-save,
 .compose-seal {
@@ -223,7 +293,29 @@
   background: none;
   font-size: 0.84em;
   color: #556754;
-  padding: 7px 10px;
+  padding: 7px 6px;
+}
+.compose-tools .compose-link {
+  min-height: 40px;
+}
+.compose-status {
+  margin: 6px 0 0;
+}
+.echo-composer .custom-due {
+  display: block;
+  margin: 4px 0 10px;
+  width: 100%;
+}
+@media (max-height: 710px) {
+  .echo-composer .compose-words {
+    height: 5.15rem;
+    min-height: 74px;
+  }
+}
+@media (max-height: 500px) {
+  .echo-composer:has(.compose-words:focus) .compose-buddy {
+    display: none;
+  }
 }
 .echo-composer .delete-note {
   color: #994d50;

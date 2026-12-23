@@ -36,7 +36,7 @@ export function nextDayPlan(rows, now = new Date()) {
 }
 
 const palette=['#a9dadd','#ffda7c','#bbdca6','#b6c9ec','#d5c0ee','#e0d4bb']
-function stamp(mood) {
+export function stamp(mood) {
   const mouth=['M15 23q5 4 10 0','M13 21q7 12 14 0Z','M17 22a3 3 0 1 0 6 0a3 3 0 1 0 -6 0','M15 26q5-5 10 0','M14 24q2-3 4 0t4 0t4 0','M16 24h8'][mood]
   const eyes=['M12 17q2 2 4 0m8 0q2 2 4 0','M11 17q3-5 6 0m6 0q3-5 6 0','M14 15v3m12-3v3','M13 17v2m14-2v2M11 13l4-2m10 0l4 2','M13 15v4m14-4v4M11 12l4-2m10 0l4 2','M11 17h6m6 0h6'][mood]
   return `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M2 21C0 9 10 2 20 2S39 8 38 21 29 38 19 38 3 34 2 21Z" fill="${palette[mood]}"/><path d="${eyes} ${mouth}" stroke="#39483e" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path stroke="#ed9076" opacity=".65" stroke-width="3" stroke-linecap="round" d="M8 22h2m20 0h2"/></svg>`
@@ -54,7 +54,9 @@ export function weekMarks(rows,now) {
 }
 
 const meadow=`<svg class="meadow" viewBox="0 0 360 168" preserveAspectRatio="none" aria-hidden="true">
-  <g class="sky-day"><circle cx="289" cy="52" r="30" fill="#fff8d9"/><circle cx="289" cy="52" r="22" fill="#ffdb87"/>
+  <g class="sky-day">
+  <g fill="#fff" opacity=".55"><path d="M229 73q0-10 10-10 3-11 14-8 6 1 7 8 11 0 11 10z"/>
+    <path d="M61 80q0-8 9-8 3-9 11-8 7 1 9 8 10 0 10 8z"/></g><circle cx="289" cy="52" r="30" fill="#fff8d9"/><circle cx="289" cy="52" r="22" fill="#ffdb87"/>
   <path d="M25 50q8-7 14 0 4-11 14-4m0-18q6-4 10 2 5-8 10-6" fill="none" stroke="#89a79d" stroke-width="2.2" stroke-linecap="round"/></g>
   <g class="sky-night" fill="#ffedbc">
     <path d="M291 24a24 24 0 1 0 23 35 25 25 0 0 1-23-35"/>
@@ -86,6 +88,9 @@ export function showToday(root,rows,compose,followUp,insight,actions) {
     </section>
     <button class="week-mail" id="readWeek"><span class="week-top"><strong>小云朵来信</strong><span id="weekHint"></span></span><span id="weekMarks"></span></button>
   </div>`
+  const hour = now.getHours()
+  root.querySelector('.cloud-scene').dataset.scene = hour < 5 || hour >= 19 ? 'evening'
+    : hour >= 16 ? 'sunset' : hour < 9 ? 'morning' : 'day'
   const host=$('todayBuddy')
   const buddy=mountBuddy(host)
   buddy.setMood(latest)
@@ -147,6 +152,22 @@ export function showToday(root,rows,compose,followUp,insight,actions) {
     card.append(text('strong','小云朵的发现'),text('span',insight.text),text('small','看看这些日记 ›'))
     card.onclick=insight.open
     root.querySelector('.today-page').append(card)
+  }
+  if (!insight && !followUp && actions.inspire) {
+    const daily = text('section','')
+    daily.className = 'day-question'
+    const open = text('button','')
+    const heading = text('span','今天的一问')
+    const question = text('strong',actions.inspire())
+    open.id = 'dailyQuestion'
+    open.append(heading,question)
+    open.onclick = () => actions.answer(question.textContent)
+    const swap = text('button','换一题')
+    swap.setAttribute('aria-label','换一道问题')
+    swap.onclick = () => { question.textContent=actions.inspire(true) }
+    question.setAttribute('aria-live','polite')
+    daily.append(open,swap)
+    root.querySelector('.today-page').append(daily)
   }
   return () => buddy.destroy()
 }
@@ -223,7 +244,7 @@ export function recommendations(latest, rows, history, now = Date.now(), carouse
 function appendMemoryCards(target, result, detail, history, quote = false) {
   const observer = new IntersectionObserver(entries => {
     const visible = entries.filter(e => e.isIntersecting && e.intersectionRatio >= 0.5 && e.target.isConnected);
-    if (visible.length) history.shown(visible.map(e => e.target.dataset.id));
+    if (visible.length) history?.shown(visible.map(e => e.target.dataset.id));
     for (const entry of visible) observer.unobserve(entry.target);
   }, {threshold: 0.5});
   for (const record of result.cards) {
@@ -260,35 +281,23 @@ export function mountEchoStrip(parent, row, rows, detail, history) {
   return dispose;
 }
 
-export function highlights(area,rows,compose,detail,history,titleFor) {
-  const latest=rows.filter(r=>inJournal(r)&&day(r.time)===day(Date.now())).sort((a,b)=>b.time-a.time)[0];
-  const prompt = text('div', '');
-  prompt.className = 'echo-status';
-  if (latest) {
-    prompt.append(text('strong', faces[latest.mood]+' 今天的心情 · '+moods[latest.mood]));
-  } else {
-    const button = text('button', '记录');
-    button.onclick = compose;
-    prompt.append(text('span', '先说说今天的心情'), button);
-  }
-  const result = recommendations(latest,rows,history,Date.now(),true);
-  const heading = text('div','');
-  heading.className = 'highlight-heading';
-  heading.append(text('h2',result.title));
-  const deck = text('div','');
-  deck.className = 'deck highlight-carousel';
-  area.replaceChildren(prompt,heading,deck);
-  if (!result.cards.length) {
-    deck.append(text('p','好的时刻记下来，往后就能在这里重温。'));
-    return () => {};
-  }
-  return mountCarousel(deck, heading, result.cards, detail, history, titleFor);
+export function highlights(area, rows, detail, history, titleFor) {
+  const latest = rows.find(row => day(row.time) === day(Date.now()))
+  const result = recommendations(latest, rows, history, Date.now(), true)
+  if (!result.cards.length) return () => {}
+  const heading = text('div','')
+  heading.className = 'highlight-heading'
+  heading.append(text('h2',result.title))
+  const deck = text('div','')
+  deck.className = 'deck highlight-carousel'
+  area.replaceChildren(heading, deck)
+  return mountCarousel(deck, heading, result.cards, detail, history, titleFor)
 }
 
 function mountCarousel(deck, heading, records, detail, history, titleFor) {
   const observer = new IntersectionObserver(entries => {
     const visible = entries.filter(e => e.isIntersecting && e.intersectionRatio >= 0.5);
-    if (visible.length) history.shown(visible.map(e => e.target.dataset.id));
+    if (visible.length) history?.shown(visible.map(e => e.target.dataset.id));
     for (const entry of visible) observer.unobserve(entry.target);
   }, {threshold: 0.5});
   const cards = records.map(record => {
@@ -298,10 +307,13 @@ function mountCarousel(deck, heading, records, detail, history, titleFor) {
     const title = text('strong',record.summary || summarize(record));
     const body = text('span',record.content || '点开查看这条影音日记');
     body.className = 'highlight-body';
-    const face = text('span',faces[record.mood]);
+    const face = text('span','');
+    face.innerHTML=stamp(record.mood);
     face.className = 'highlight-face';
     face.setAttribute('aria-label',moods[record.mood]);
-    card.append(title,body,face);
+    const when = text('time',new Date(record.time).toLocaleDateString('zh-CN',{month:'long',day:'numeric'}))
+    if (title.textContent === body.textContent) body.hidden = true
+    card.append(when,title,body,face);
     card.onclick = () => detail(record);
     deck.append(card);
     observer.observe(card);
