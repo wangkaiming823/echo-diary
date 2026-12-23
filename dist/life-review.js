@@ -1,3 +1,4 @@
+import {recurringTopics} from './threads.js'
 import {displayReply,fiction,inferenceError} from './companion-ai.js'
 import {isPrivateMoment} from './memory.js'
 import {isMoment, motifFor} from './moments.js'
@@ -16,6 +17,20 @@ const date = (ms, now) => {
 }
 const clock = ms => new Date(ms).toTimeString().slice(0,5)
 const quote = (row, snippet) => snippet && row.content.includes(snippet) ? snippet : ''
+
+// In a comparison, highlight a real reversal over a generic "it ended".
+// This only changes the highlighted span. It cannot resolve a plan, search
+// outside the selected dates, or manufacture an outcome.
+function turningPoint(row,thread,first) {
+  const original=quote(row,thread.outcome)
+  if (!original || !quote(first,thread.worry) || !/(?:结束了|完毕|完成了|讲完了|面完了|考完了|唱完了)$/u.test(original))return original
+  const parts=row.content.split(/[。，；！？,!?\n]/u).map(part=>part.trim()).filter(Boolean)
+  const index=parts.indexOf(original)
+  const next=parts[index+1]
+  return index>=0 && next && !/如果|要是|万一|假如|希望|可能|也许|说不定|会不会|能不能|还在等|不确定|就好了/u.test(next) &&
+    /(?:担心|最怕|没想到|结果|居然|意外|竟然|原来|最后).{0,18}(?:没(?:有)?(?:被问|问到|发生|出现|忘词|唱错)|不再紧张|没那么可怕|真(?:的)?发生了|还是忘词了)/u.test(next)
+    ? next : original
+}
 
 function firstDay(period, now) {
   if (period === 'all') return -Infinity
@@ -57,7 +72,7 @@ export function reviewWindow(index, period = '30', now = new Date()) {
       due:whole ? thread.due : null,
       status:whole ? thread.status : sources.length > 1 ? 'continued' : 'noted',
       worry:quote(first, thread.worry),
-      outcome:sources.length > 1 ? quote(last, thread.outcome) : '',
+      outcome:sources.length > 1 ? turningPoint(last,thread,first) : '',
       people:(thread.people || []).filter(name => sources.some(r => r.content.includes(name))),
       sources,
     })
@@ -135,9 +150,10 @@ export function mountLifeReview(root, {
   }
   let story = state.story || 0, expanded = !!state.expanded, more = state.more || 0
   let byPerson = !!state.byPerson
+  let topic = state.topic || ''
   let person = state.person ?? -1, personMore = state.personMore || 0
   let request
-  const snapshot = () => ({period, story, expanded, more, person, personMore, byPerson, scroll:page.scrollTop})
+  const snapshot = () => ({period, story, expanded, more, person, personMore, byPerson, topic, scroll:page.scrollTop})
   const open = row => read(row, snapshot())
   const stop = () => {
     request?.abort()
@@ -147,7 +163,7 @@ export function mountLifeReview(root, {
   function timeline(host, stories, caption) {
     if (story < 0 || story >= stories.length) story = 0
     const thread = stories[story], rows = thread.sources
-    caption.textContent = byPerson?'写到这个人的日子':rows.length > 1 ? '当时与后来' : '翻回这一页'
+    caption.textContent = topic?'反复写起的事':byPerson?'写到这个人的日子':rows.length > 1 ? '当时与后来' : '翻回这一页'
     const first = rows[0], last = rows.at(-1)
     const gap = day(last.time) - day(first.time)
     const sheet = el('article','life-sheet')
@@ -175,7 +191,7 @@ export function mountLifeReview(root, {
       if (middle && !expanded) return
       const entry = action('life-entry','', () => open(row))
       const when = el('span','life-when')
-      const marker = rows.length === 1 || middle ? '' : byPerson ? i===0?'最早':'最近' : i === 0 ? '当时' : '后来'
+      const marker = rows.length === 1 || middle ? '' : byPerson || topic ? i===0?'最早':'最近' : i === 0 ? '当时' : '后来'
       if (marker) when.append(el('b','',marker))
       const time = dateTitle ? clock(row.time) : date(row.time,now) + (!gap || middle ? '  '+clock(row.time) : '')
       when.append(el('span','',time), el('span','life-read','原文 ›'))
@@ -186,7 +202,8 @@ export function mountLifeReview(root, {
     sheet.append(line)
     const foot = el('footer','life-foot')
     foot.append(action('life-write','写后续', () => continueStory(thread,snapshot())))
-    if(byPerson)foot.append(action('life-write','返回全部故事',()=>{
+    if(byPerson||topic)foot.append(action('life-write','返回全部故事',()=>{
+      topic=''
       stop()
       byPerson=false
       expanded=false
@@ -222,7 +239,7 @@ export function mountLifeReview(root, {
     if (!ready && !openSettings) return
     const title = ready ? '和小云朵一起复盘' : '小云朵的记忆设置'
     const help = !ready ? '查看这台设备的生成选项' :
-      byPerson ? (aiMode==='device'?'本机对照最早和最近两篇':'对照最早和最近两篇，先确认片段') :
+      byPerson || topic ? (aiMode==='device'?'本机对照最早和最近两篇':'对照最早和最近两篇，先确认片段') :
       aiMode === 'device' ? '本机生成，只读这件事' : '只聊这件事，先确认片段'
     const lead = action('life-ai-button','', () => ready ? run() : openSettings(snapshot()))
     const label = el('span')
@@ -284,6 +301,36 @@ export function mountLifeReview(root, {
     }
     show()
     area.append(list)
+    body.append(area)
+  }
+
+  function themes(topics) {
+    if(!topics.length)return
+    const area=el('section','life-list life-topics')
+    const names=el('div','life-names')
+    const add=item=>{
+      const choice=action('',item.name+' · '+item.days+'天',()=>{
+        stop()
+        story=0
+        expanded=byPerson=false
+        topic=item.name
+        render()
+        page.scrollTop=0
+      },'回看写到'+item.name+'的 '+item.days+' 天')
+      names.append(choice)
+      return choice
+    }
+    topics.slice(0,4).forEach(add)
+    if(topics.length>4){
+      const more=action('','更多',()=>{
+        more.remove()
+        const first=add(topics[4])
+        topics.slice(5).forEach(add)
+        first.focus({preventScroll:true})
+      })
+      names.append(more)
+    }
+    area.append(el('h3','', '反复写起的事'),names)
     body.append(area)
   }
 
@@ -375,7 +422,8 @@ export function mountLifeReview(root, {
     for (const tab of tabs.children) tab.setAttribute('aria-pressed',String(tab.dataset.period === period))
     body.replaceChildren()
     if (!data.total) return empty()
-    const who=byPerson?data.people[person]:null
+    const topics=recurringTopics(data.threads)
+    const who=byPerson?data.people[person]:topics.find(t=>t.name===topic)
     if(who?.sources.length>1){
       // A name is a reading filter. It does not merge the entries or decide
       // those people or events are identical.
@@ -387,10 +435,11 @@ export function mountLifeReview(root, {
       timeline(host,stories,caption)
       const summary=assistant(stories)
       if(summary)body.append(summary)
-      body.append(el('p','life-person-hint','只按名字回看，原来的日记关联保持不变。'))
+      body.append(el('p','life-person-hint',topic?'按话题回看 · 共写了 '+who.days+' 天，日记仍各自保留。':'只按名字回看，原来的日记关联保持不变。'))
       return
     }
     byPerson=false
+    topic=''
     const stories = data.threads.filter(t => t.sources.length > 1)
     const pending = data.threads.filter(t => t.sources.length === 1 && t.status === 'pending')
     // Keep unlinked notes discoverable even if no one or no plan was mentioned.
@@ -406,6 +455,7 @@ export function mountLifeReview(root, {
     timeline(host, stories, caption)
     const summary=assistant(stories)
     if(summary)body.append(summary)
+    themes(topics)
     unfinished(pending)
     people()
     body.append(action('life-reflect','给未来的自己留一句话', () =>
@@ -415,6 +465,7 @@ export function mountLifeReview(root, {
     if (period === value) return
     stop()
     period = value
+    topic=''
     byPerson=false
     story = more = personMore = 0
     expanded = false

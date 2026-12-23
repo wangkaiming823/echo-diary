@@ -20,7 +20,7 @@ const generated = new Set(['server/index.js','.openai/hosting.json']);
 // Vercel's project root is dist/. Its Node functions are not public
 // Worker assets. Keep the build's explicit allowlist for both directories.
 const functions = new Set(['api/care.mjs','api/companion.mjs','api/diary-pulse.mjs','api/week.mjs','vercel.json',
-  'api/_lib/runtime/local-model.mjs','api/_lib/runtime/grounding.mjs','package.json','package-lock.json',
+  'api/_lib/runtime/cloud.gguf','api/_lib/runtime/quiet.gguf','api/_lib/runtime/review.gguf','api/_lib/runtime/local-model.mjs','api/_lib/runtime/grounding.mjs','package.json','package-lock.json',
   'api/_lib/weekly.mjs','api/_lib/contract.mjs','api/_lib/weibo-trending-hot-search-LICENSE.txt']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {

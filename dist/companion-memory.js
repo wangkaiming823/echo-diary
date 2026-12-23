@@ -53,7 +53,7 @@ export function companionMemory(storage,scope) {
     else storage.removeItem(prefix+id)
     change('separate',[id],to==='')
   }
-  function index(rows,enabled=true,now=new Date()) {
+  function index(rows,enabled=true,now=new Date(),gentle=true) {
     if(!enabled) return {threads:[],people:[],notes:[],byId:new Map(),choices:[],reminders:[],hidden:[],now}
     const {hidden,dismissed,separate}=read()
     const links=new Map()
@@ -101,6 +101,23 @@ export function companionMemory(storage,scope) {
     }
     for(const t of built.threads) if (t.status==='pending' && t.due && !explicit.has(t))
       suggest(t,t.sources.at(-1),t.due)
+    // Yesterday's last unresolved concern can be brought back on the home
+    // page. Never interrupt a later journal, compete with a plan, send a
+    // notification for an inferred feeling, or copy a concern to storage.
+    if (gentle && !choices.length) {
+      const latest=rows.reduce((a,r)=>r && r.time<=+now && !r.deleted && !r.example &&
+        !r.sealed && !r.openAt && !r.capsule && r.type!=='capsule' && (!a||r.time>a.time) ? r : a,null)
+      const t=latest && byId.get(latest.id)
+      if (t && t.status==='noted' && t.sources.length===1 &&
+          today-dayNumber(latest.time)===1 && +now-latest.time>=6*3600000 &&
+          !explicit.has(t) && !dismissed.has(latest.id) && !separate.has(latest.id) &&
+          !/(?:不再|不太|没那么|不怎么|没有|不用|不必|没什么|不|别)(?:再)?(?:怕|担心|紧张|难过|焦虑)|别问|别提|算了|已经|好些|好了|放心|放下|松了|解决|想开|释然|结束|没事了|还好|取消|改期|不用了|放弃|不去了|不想|再也不|不需要|不打算|万一|如果|假如|要是|后天|下周|下个|下月|周[一二三四五六日天末]|星期|[月号日]再|[天周月]后/u.test(latest.content) &&
+          /(?:我|心里|始终|有点|还是|一直|挺|最|特别|好|很|真|还在|总|真的|^)(?:发愁|惦记|挂念|放不下|担心|紧张|焦虑|没底|忐忑|有点怕|害怕|不知怎么|犹豫|在纠结|睡不着)/u.test(latest.content)) {
+        choices.push({kind:'concern', id:latest.id, sources:[latest], thread:t,
+          label:'昨天挂心的事', question:shortQuote(latest.content,46),
+          time:latest.time, at:+now, motif:motifFor(latest)})
+      }
+    }
     return {...built,byId,choices,now,separate,
       reminders:[...new Set(reminders)].sort((a,b)=>a-b),
       hidden:notes.filter(r=>hidden.has(r.id)),
@@ -127,7 +144,7 @@ export function passages(threads,mode,now=new Date()) {
   const input=[], used=new Set()
   for(const [i,thread] of ranked.entries()) {
     const notes=thread.sources.filter(s=>eligible(s) && Number.isFinite(s.time) && s.time<=+now)
-    const sources=review && notes.length>2 ? [notes[0],notes.at(-1)] : notes.slice(-3)
+    const sources=review && notes.length>2 ? [notes[0],notes.at(-1)] : notes.slice(mode==='revisit'?-1:-2)
     if(input.length+sources.length>(review?8:3)) break
     for(const s of sources) {
       if (used.has(s.id)) continue

@@ -67,7 +67,20 @@ test('the server runtime fetches only public, pinned model weights',async()=>{
   const code=await readFile(new URL('../../dist/api/_lib/runtime/local-model.mjs',import.meta.url),'utf8')
   assert.equal(code.match(/fetch\(/g).length,1)
   assert.match(code,/fetch\(source,/)
-  assert.match(code,/huggingface\.co\/unsloth\/Qwen3\.5-0\.8B-GGUF\/resolve\/[a-f0-9]{40}\//)
+  assert.match(code,/huggingface\.co\/unsloth\/Qwen3-0\.6B-GGUF\/resolve\/[a-f0-9]{40}\//)
   assert.match(code,/sha\.digest\('hex'\)!==hash/)
   assert.ok(!code.includes('console.'))
+})
+test('the three small adapters are packaged, pinned and kept out of the public worker bundle',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {createHash}=await import('node:crypto')
+  const base=new URL('../../dist/api/_lib/runtime/',import.meta.url)
+  const code=await readFile(new URL('local-model.mjs',base),'utf8')
+  const build=await readFile(new URL('../../worker/build.mjs',import.meta.url),'utf8')
+  for(const name of ['cloud','quiet','review']){
+    const blob=await readFile(new URL(name+'.gguf',base))
+    assert.equal(blob.toString('ascii',0,4),'GGUF')
+    assert.ok(code.includes(createHash('sha256').update(blob).digest('hex')))
+    assert.ok(build.includes("'api/_lib/runtime/"+name+".gguf'"))
+  }
 })

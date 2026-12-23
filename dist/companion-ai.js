@@ -148,13 +148,15 @@ async function run({mode,engine,threads,signal,valid,saveQuestion},example) {
 // Evidence and the model's own question must remain visually distinct.
 export function displayReply(root,value) {
   const parts=value.split('\n')
-  if(parts.length!==2||!/^“[^“”]+”( → “[^“”]+”)?$/u.test(parts[0])) {
+  if(![2,3].includes(parts.length)||!/^“[^“”]+”( → “[^“”]+”)?$/u.test(parts[0])) {
     root.textContent=value
     return
   }
   const excerpt=node('span',parts[0],'cloud-evidence')
-  const question=node('span',parts[1],'cloud-question')
-  root.replaceChildren(excerpt,document.createTextNode('\n'),question)
+  const reply=node('span',parts.at(-1),'cloud-question')
+  root.replaceChildren(excerpt)
+  if(parts.length===3)root.append('\n',node('span',parts[1],'cloud-observation'))
+  root.append('\n',reply)
 }
 
 // Shared by receipts, revisits, older entries and the fictional first run.
