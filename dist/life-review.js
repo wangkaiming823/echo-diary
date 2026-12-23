@@ -407,7 +407,7 @@ export function mountLifeReview(root, {
     head.append(name, postage('flower'))
     sample.append(head)
     const line = el('div','life-line')
-    for (const [when, text] of [['当时',fiction[0]],['三天后',fiction[1]]]) {
+    for (const [when, text] of [['当时',fiction[0]],['第二天',fiction[1]]]) {
       const entry = el('div','life-entry')
       entry.append(el('b','life-when',when), el('span','life-passage',text))
       line.append(entry)
