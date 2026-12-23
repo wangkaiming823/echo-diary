@@ -6,9 +6,9 @@ import {postage} from './stamps.js'
 
 const text = (tag,value) => { const el=document.createElement(tag);el.textContent=value;return el }
 const icons = {
-  hanger:'M12 9a2.5 2.5 0 1 1 2.5-2.5Q14.5 8 12 10v1m0 0L2 17v2h20v-2Z',
   swap:'M4 11a8 8 0 0 1 13.8-4.6L20 9m0-5v5h-5M20 13a8 8 0 0 1-13.8 4.6L4 15m0 5v-5h5',
   future:'M21 3 3 10l7 4 4 7Zm0 0L10 14',
+  review:'M4 5c4-1 6 0 8 1 2-1 4-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1Zm8 1v14',
   mail:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 6l9 7 9-7',
 }
 const icon = id => '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[id]+'"/></svg>'
@@ -25,8 +25,9 @@ export function showToday(root,rows,followUp,insight,actions) {
   page.className='today-page'
   page.innerHTML=`
     <section class="cloud-scene">${meadow}
-      <button class="today-buddy" id="todayBuddy" aria-label="和小云朵说说话"></button>
-      <button id="changeLook" aria-label="给小云朵换装">${icon('hanger')}换装</button>
+      <button class="today-buddy" id="todayBuddy" aria-label="查看小云朵的记忆"></button>
+      <button id="homeReview">${icon('review')}人生复盘</button>
+      <button id="cloudHome" aria-label="小云朵的记忆"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.7"><path d="M7 19h10a5 5 0 0 0 1-10 7 7 0 0 0-13-1 5.7 5.7 0 0 0 2 11Z"/><path d="M10 11v2m4-2v2" stroke-linecap="round"/></svg>记忆</button>
     </section>
     <section class="desk">
       <div class="opening">
@@ -36,6 +37,7 @@ export function showToday(root,rows,followUp,insight,actions) {
           <button id="dailyHeading"></button>
         </div>
       </div>
+      <div id="cloudFollow"></div>
       <div id="followControls"></div>
       <div id="oneLine"></div>
     </section>
@@ -46,14 +48,16 @@ export function showToday(root,rows,followUp,insight,actions) {
       <button id="openAlbum"><span class="stamp-pile"></span><span><strong>我的邮票册</strong><small></small></span></button>
       <button id="sealToday">${icon('future')}寄给未来</button>
     </section>
-    <button class="week-mail" id="readWeek"><span class="week-top"><strong>${icon('mail')}小云朵来信</strong><span id="weekHint"></span></span><span id="weekMarks"></span></button>`
+    <button class="week-mail" id="readWeek"><span class="week-top"><strong>${icon('mail')}日记回顾</strong><span id="weekHint"></span></span><span id="weekMarks"></span></button>`
   root.replaceChildren(page)
   const hour=now.getHours()
   page.querySelector('.cloud-scene').dataset.scene = hour < 5 || hour >= 19 ? 'evening'
     : hour >= 16 ? 'sunset' : hour < 9 ? 'morning' : 'day'
   const buddy = mountBuddy($('todayBuddy'))
   buddy.setMood(latest)
-  $('changeLook').onclick = actions.wardrobe
+  $('homeReview').onclick=actions.review
+  $('todayBuddy').onclick=$('cloudHome').onclick=actions.memory
+  const stopCare=followUp?.care?.($('cloudFollow'))
   $('sealToday').onclick = actions.capsule
   $('openAlbum').onclick = actions.album
   const pile = page.querySelector('.stamp-pile')
@@ -79,7 +83,7 @@ export function showToday(root,rows,followUp,insight,actions) {
     swap.hidden=!!(followUp || locked || actions.saved)
   }
   function showQuestion(){
-    renderHeading(followUp?.repeat?'说好再问你一次':followUp?'小云朵还记得':actions.saved?'再说一句':'今天的一问',opening.question,opening.id,false)
+    renderHeading(followUp?.label|| (actions.saved?'再说一句':'今天的一问'),opening.question,opening.id,false)
   }
   showQuestion()
   swap.onclick = () => {
@@ -115,6 +119,8 @@ export function showToday(root,rows,followUp,insight,actions) {
     if (lastPose!==pose) { buddy.setState(pose);lastPose=pose }
     buddy.setMood(writing || state.manual ? mood : latest)
     for(const b of $('followControls').children) b.disabled=writing||concealed
+    $('cloudFollow').hidden=concealed
+    for(const b of page.querySelectorAll('.cloud-scene button')) b.disabled=capturing
     if (concealed) renderHeading('上次的草稿','要接着刚才那一句写吗？','letter',true)
     else if (capturing) renderHeading('我在听','慢慢说，松手就能留下声音。',opening.id,true)
     else if (!changes) showQuestion()
@@ -138,7 +144,7 @@ export function showToday(root,rows,followUp,insight,actions) {
       }
     },
   })
-  $('todayBuddy').onclick=$('dailyQuestion').onclick=title.onclick=()=>editor.focus()
+  $('dailyQuestion').onclick=title.onclick=()=>editor.focus()
   const strip=$('moodStrip')
   moods.forEach((name,i)=>{
     const b=text('button','')
@@ -161,7 +167,7 @@ export function showToday(root,rows,followUp,insight,actions) {
   })
   if (actions.saved) buddy.setState('saved',650)
   $('readWeek').onclick=actions.letters
-  $('weekHint').textContent=days ? '近 7 天记了 '+days+' 天　›' : hasNotes ? '翻翻以前的来信　›' : '写下第一句就有回信　›'
+  $('weekHint').textContent=days ? '近 7 天记了 '+days+' 天　›' : hasNotes ? '翻翻以前的日记　›' : '按周或月翻阅　›'
   $('weekMarks').hidden=!days
   for(const {date,mood} of marks) {
     const node=text('span','')
@@ -178,5 +184,12 @@ export function showToday(root,rows,followUp,insight,actions) {
     card.onclick=insight.open
     page.append(card)
   }
-  return {editor, followId:followUp?.id, destroy() {editor.destroy(); buddy.destroy()}}
+  return {editor, followId:followUp?.id, setCheckIn(value){
+    if(!followUp||!value)return
+    stopCare?.()
+    $('cloudFollow').replaceChildren()
+    followUp.label='小云朵来赴约了 · AI'
+    opening.question=value
+    showQuestion()
+  },destroy() {stopCare?.(); editor.destroy(); buddy.destroy()}}
 }

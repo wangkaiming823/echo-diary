@@ -1,7 +1,11 @@
 // The notification contains no diary text or recordings.
 self.addEventListener('push', (event) => {
+  const care=self.location.hostname==='echo-diary-steel.vercel.app'
   event.waitUntil(
-    self.registration.showNotification('回声日记', {
+    self.registration.showNotification('回声日记',care ? {
+      body:'小云朵来赴约了，方便时回来看看吧。',
+      tag:'echo-cloud-care',
+    } : {
       body: '你留给自己的一颗胶囊，到时间了。',
       tag: 'echo-capsule-due',
     }),
@@ -9,7 +13,7 @@ self.addEventListener('push', (event) => {
 })
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(clients.openWindow('/?tab=echo'))
+  event.waitUntil(clients.openWindow(event.notification.tag==='echo-cloud-care'?'/?tab=care':'/?tab=echo'))
 })
 
 // Only the standalone, local-first web app needs an offline shell.
@@ -18,8 +22,9 @@ const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostn
   self.location.search === '?shell=1'
 if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
   const prefix = 'echo-diary-shell-'
-  const cacheName = prefix + 'v4'
+  const cacheName = prefix + 'v5'
   const paths = new Set([
+    '/threads.js','/memory-view.js','/companion-memory.js','/companion-ai.js','/companion.css','/device-companion.js','/life-review.js','/life-review.css','/care-push.js',
     '/lookup.css','/lookup.js','/discover.css','/discover.js','/participation.js','/participation-view.js',
     '/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
     '/styles.css', '/compose.css', '/buddy.css', '/reflection.css', '/density.css',
@@ -81,7 +86,7 @@ if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
     // Notification and discovery links start the same shell. No URL parameters
     // go to the cache or the network, the app reads this tab from location.
     if (url.href !== url.origin + url.pathname &&
-        !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly'].includes(url.search))) return
+        !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly','?tab=review','?tab=cloud','?tab=story','?tab=care'].includes(url.search))) return
     const path = url.pathname === '/index.html' ? '/' : url.pathname
     if (!paths.has(path)) return
 

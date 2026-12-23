@@ -1,3 +1,4 @@
+import {handleCare,tickCare} from './care.js';
 import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';
 import { mergeRecordPatch, normalizeMetadata, sameEnrichmentSource } from '../dist/enrichment.js'
 import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';
@@ -142,7 +143,9 @@ async function route(request, env, provider) {
         }
       } finally { reader.releaseLock(); }
     }
-    await tickPush(env.BUCKET,now,'https://github.com/wangkaiming823/echo-diary');return {ok:true};
+    await tickPush(env.BUCKET,now,'https://github.com/wangkaiming823/echo-diary');
+    await tickCare(env.BUCKET,now,'https://github.com/wangkaiming823/echo-diary');
+    return {ok:true};
   }
   requireValue(user,'请先使用站点账号登录',401);
   const writes = ['POST','PATCH','DELETE'].includes(method);
@@ -218,6 +221,7 @@ async function route(request, env, provider) {
   throw new ApiError('当前站点不支持此操作',404);
 }
 export async function handleApi(request,env,provider=enrichmentProvider) {
+  if (new URL(request.url).pathname==='/api/care') return handleCare(request,env);
   try { return jsonResponse(await route(request,env,provider)); }
   catch (error) {
     const known = error instanceof ApiError || error instanceof EnrichmentError;

@@ -1,5 +1,6 @@
+import {shortQuote,dateLabel} from './companion-memory.js'
 import {motifs, vignette} from './vignettes.js'
-import {dailyOpening, motifFor, stampNames, collectMoments, momentReply} from './moments.js'
+import {dailyOpening, motifFor, stampNames, collectMoments} from './moments.js'
 import {moods} from './storage.js'
 import {mountBuddy} from './buddy.js'
 
@@ -104,18 +105,29 @@ export function mountReceipt(area, row, options) {
   foot.append(action('查看日记','moment-detail',options.read),action('做成明信片','moment-print-btn',options.print))
   if (options.origin) page.append(options.origin)
   area.append(page)
-  let buddy
-  const reply = options.added ? null : momentReply(row,options.memory)
-  if (reply) {
-    const wrap = node('section','reply-box')
+  let buddy,stop,pending
+  if (options.added) {
+    const saved = node('p','reply-complete','补充的内容已写进原来的日记。')
+    saved.setAttribute('role','status')
+    area.append(saved)
+  }
+  if (options.memory) {
+    const wrap = node('section',options.added?'reply-box continued':'reply-box')
     const question = node('div','reply-lead')
     const face = node('span','reply-friend')
     buddy = mountBuddy(face)
     buddy.setMood(row.mood)
     const copy = node('div')
-    if (reply.line) copy.append(node('span','',reply.line))
-    copy.append(node('p','',reply.question))
+    const prior=options.previous
+    const jump=prior&&action(dateLabel(prior.time)+' · 你曾写下  ›','prior-open',()=>options.readPrior(prior))
+    if(jump) {
+      copy.append(jump,node('p','prior-quote',shortQuote(prior.content,53)))
+    } else {
+      copy.append(node('span','','小云朵'))
+    }
     question.append(face,copy)
+    const answer=node('div','receipt-answer')
+    stop=options.ai?.(answer)
     const form = node('div','reply-form')
     const input = node('textarea')
     input.rows=1
@@ -146,6 +158,17 @@ export function mountReceipt(area, row, options) {
         later.textContent=deferred ? '撤销' : '明天再问我'
         status.textContent=deferred ? '明天打开「今天」，我们接着聊。' : ''
         later.setAttribute('aria-label',deferred ? '撤销明天的约定' : '明天再问我')
+        pending?.abort()
+        if (deferred&&options.prepare) {
+          const controller=pending=new AbortController()
+          status.textContent='已经约好。正在准备明天的问题…'
+          options.prepare(controller.signal).then(saved=>{
+            if(controller.signal.aborted)return
+            status.textContent=saved?'明天见。小云朵已把追问留在本机。':'已约好，明天会带回这段原话。'
+          }).catch(()=>{
+            if(!controller.signal.aborted)status.textContent='已约好，明天会带回这段原话。'
+          })
+        }
       } catch {
         status.textContent='约定没能保存，日记还在。'
       }
@@ -156,7 +179,7 @@ export function mountReceipt(area, row, options) {
       send.disabled=!input.value.trim()
       const editing=!!input.value.trim()
       later.hidden=editing
-      for(const b of [post,...foot.children,options.origin]) if (b) b.disabled=editing
+      for(const b of [post,...foot.children,options.origin,jump]) if (b) b.disabled=editing
       status.textContent=''
     }
     options.guard(()=>!input.value.trim())
@@ -164,13 +187,16 @@ export function mountReceipt(area, row, options) {
     form.append(input,send)
     const followActions=node('div','reply-options')
     followActions.append(status,later)
-    wrap.append(question,form,followActions)
+    if(!jump) {
+      copy.append(answer)
+      if(!answer.children.length) {
+        copy.querySelector('span').textContent='接着记'
+        face.hidden=true
+      }
+      wrap.append(question,form,followActions)
+    } else wrap.append(question,answer,form,followActions)
     area.append(wrap)
-  } else if (options.added) {
-    const saved = node('p','reply-complete','补充的内容已写进原来的日记。')
-    saved.setAttribute('role','status')
-    area.append(saved)
   }
   area.append(foot)
-  return () => { release(); buddy?.destroy() }
+  return () => { pending?.abort();stop?.();release();buddy?.destroy() }
 }

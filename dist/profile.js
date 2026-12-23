@@ -273,19 +273,6 @@ export function mountProfile(root, options) {
     status,
   )
 
-  const memory = element('input')
-  memory.type = 'checkbox'
-  memory.checked = prefs.memory !== false
-  memory.onchange = async () => {
-    try {
-      await savePrefs({memory: memory.checked})
-    } catch {
-      memory.checked = !memory.checked
-      status.textContent = '记忆设置保存失败'
-    }
-  }
-  settings.append(field('小云朵主动关心', memory),
-    element('p', '开启后，小云朵会在本机读日记，写完可追问一句，回访和往日邮票也会出现。胶囊不参与。'))
   const disposeLocalAI = localAISetting(settings, prefs, savePrefs)
 
   if (cloud && session?.enrichEnabled) {
@@ -512,7 +499,10 @@ export function mountProfile(root, options) {
   renderStamps()
   const examples = button('看看示例日记',options.onExamples)
   examples.className = 'book-examples'
-  area.append(identity,rewards,shareArea,settings,storage)
+  const companion=button('小云朵 · 记忆与提醒',options.onCompanion)
+  companion.classList.add('pref','profile-cloud')
+  decorateRow(companion,'contact-round')
+  area.append(identity,companion,rewards,shareArea,settings,storage)
   if (options.privacy) area.append(options.privacy.control())
   area.append(accounts,examples)
 

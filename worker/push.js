@@ -133,3 +133,5 @@ export async function tickPush(bucket,now,subject,send=deliverNotice) {
     await processJob(bucket,item.key,now,subject,send);
   }
 }
+
+export {vapid,deliverNotice};

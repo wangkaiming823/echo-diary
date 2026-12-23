@@ -10,7 +10,8 @@ const manifest = await readFile(join(project,'.openai','hosting.json'),'utf8');
 const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
-  'lookup.css','lookup.js','discover.css','discover.js','participation.js','participation-view.js',
+  'threads.js','memory-view.js','companion-memory.js','companion-ai.js','companion.css','device-companion.js','life-review.js','life-review.css','care-push.js',
+    'lookup.css','lookup.js','discover.css','discover.js','participation.js','participation-view.js',
   'journal.js','moments.js','today.js','stamps.js','vignettes.js','moment-print.js','moments.css','moment-print.css','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
   'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
@@ -18,8 +19,8 @@ const optional = new Set(['try.html','try.js','try.css','sw.js','manifest.webman
 const generated = new Set(['server/index.js','.openai/hosting.json']);
 // Vercel's project root is dist/. Its Node functions are not public
 // Worker assets. Keep the build's explicit allowlist for both directories.
-const functions = new Set(['api/companion.mjs','api/diary-pulse.mjs','api/week.mjs','vercel.json',
-  'api/_lib/runtime/local-model.mjs','package.json','package-lock.json',
+const functions = new Set(['api/care.mjs','api/companion.mjs','api/diary-pulse.mjs','api/week.mjs','vercel.json',
+  'api/_lib/runtime/local-model.mjs','api/_lib/runtime/grounding.mjs','package.json','package-lock.json',
   'api/_lib/weekly.mjs','api/_lib/contract.mjs','api/_lib/weibo-trending-hot-search-LICENSE.txt']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {
@@ -45,6 +46,8 @@ for(const name of staticFiles.sort()) {
   assets['/'+name]={type:mimes[extname(name)],data:bytes.toString(binary?'base64':'utf8'),binary,etag};
 }
 const push=await readFile(join(project,'worker','push.js'),'utf8');
+const care=(await readFile(join(project,'worker','care.js'),'utf8'))
+  .replace("import {publicPushKey,vapid,deliverNotice} from './push.js';",'');
 // The host loads a single Worker module. Inline the same contract used by the browser and Node.
 const enrichment = await readFile(join(dist,'enrichment.js'),'utf8');
 const sharedContract = `const {normalizeEnrichment, mergeRecordPatch, normalizeMetadata, sameEnrichmentSource} = (() => {
@@ -56,7 +59,8 @@ const enrich = (await readFile(join(project,'server','enrich.js'),'utf8'))
 const api=(await readFile(join(project,'worker','api.js'),'utf8'))
   .replace(/^import .* from '\.\.\/dist\/enrichment\.js';?$/m,'')
   .replace("import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';",()=>enrich)
-  .replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push);
+  .replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push)
+  .replace("import {handleCare,tickCare} from './care.js';",()=>care);
 const wire=await readFile(join(dist,'api','_lib','contract.mjs'),'utf8');
 const gate=await readFile(join(project,'analytics','relay.mjs'),'utf8');
 const relay='const handlePulseRelay=(()=>{\n'+wire.replace(/^export /gm,'')+'\n'+

@@ -225,7 +225,7 @@ export function mountLetters(root, { rows, onDetail, onReply, onWriteToday, memo
     } else {
       const top = node('header','lt-heading')
       const address = node('div','')
-      address.append(node('h3','', archive.sample ? '写给你 · 示例' : '写给你'))
+      address.append(node('h3','', archive.sample ? '示例摘录' : '日记摘录'))
       if (index > 0) {
         const current = button(monthly ? '回到本月' : '回到近 7 天', () => {
           if (monthly) month = periods[0]
@@ -235,11 +235,11 @@ export function mountLetters(root, { rows, onDetail, onReply, onWriteToday, memo
         address.append(current)
       }
       top.append(address,postage(letter.mood))
-      paper.append(top, ...letter.lines.map(line => node('p','',line)))
+      paper.append(top, node('p','',letter.lines[0]))
       if (letter.quote) paper.append(node('blockquote','',letter.quote))
-      paper.append(node('p','',letter.ending))
+
     }
-    paper.append(node('footer','','小云朵'))
+    paper.append(node('footer','','回声日记'))
     if (onDetail && letter.sources.length) {
       const links = node('div','lt-sources')
       links.append(node('small','',archive.sample ? '示例日记' : '回看原文'))
