@@ -1,4 +1,4 @@
-import {calendarDay,daysAgo,pulseBody} from './contract.mjs'
+import {calendarDay,daysAgo,pulseBody} from '../dist/api/_lib/contract.mjs'
 
 const secureHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}
 const empty=status=>new Response(null,{status,headers:secureHeaders})

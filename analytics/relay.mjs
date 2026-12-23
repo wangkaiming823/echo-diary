@@ -1,4 +1,4 @@
-import {pulseBody} from './contract.mjs'
+import {pulseBody} from '../dist/api/_lib/contract.mjs'
 
 // This is a write-only bridge. It has no URL, query, header or response
 // forwarding facility. Only the managed server runtime has PULSE_ACCESS.

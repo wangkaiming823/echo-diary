@@ -1,4 +1,4 @@
-import {parsePulse} from '../analytics/contract.mjs'
+import {parsePulse} from './_lib/contract.mjs'
 
 const writeOnly='https://echo-capsule-diary-261211.wangkaiming823.chatgpt.site/api/diary-pulse'
 const site='https://echo-diary-steel.vercel.app'

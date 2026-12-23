@@ -59,7 +59,7 @@ node server/main.js
 | dist/profile.js | 个人资料、账号、外观和通知设置 |
 | server/ | 可独立部署的 Node 服务与集成测试 |
 | dist/lookup.js、dist/discover.js | 本机检索、热点筛选和写作入口 |
-| api/、discovery/ | 公开版的使用统计入口和固定来源话题服务 |
+| dist/api/ | 公开版的使用统计入口和固定来源话题服务 |
 | analytics/ | 使用统计协议、聚合、私有看板及测试说明 |
 | worker/ | 线上 Sites Worker、资源构建与接口测试 |
 

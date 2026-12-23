@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import pulse from '../../api/diary-pulse.js'
-import week from '../../api/week.js'
+import pulse from '../../dist/api/diary-pulse.js'
+import week from '../../dist/api/week.js'
 import {handlePulseRelay} from '../../analytics/relay.mjs'
 
 // Every external hop is a local stub. No runtime credentials or network.

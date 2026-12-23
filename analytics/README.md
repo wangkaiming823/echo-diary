@@ -26,5 +26,5 @@
 ## 验证与维护
 
 - 在仓库根目录运行 `npm --prefix server test`，使用内存 SQLite 和模拟上游验证日期算法、去重、过期清理、接口隔离和数据删除。浏览器回归用 `npm --prefix qa test`，所有统计请求都会被测试拦截。
-- 发布时，公开版从仓库根目录识别 api/，静态目录为 dist/。公开 Worker 使用 contract.mjs 和 relay.mjs。私有服务绑定 DB，按 schema.sql 初始化，/api/ 交给 collector.mjs 中的 reportingApi。dashboard/ 三个文件单独在私有域名发布，响应禁止缓存。更新统计协议须同步发布服务和网页。
+- 发布时，Vercel 项目根目录为 dist/，函数在 dist/api/ 内。公开 Worker 使用 dist/api/_lib/contract.mjs 和 analytics/relay.mjs。私有服务绑定 DB，按 schema.sql 初始化，/api/ 交给 collector.mjs 中的 reportingApi。dashboard/ 三个文件单独在私有域名发布，响应禁止缓存。更新统计协议须同步发布服务和网页。
 - 如未看到数据，先确认参与选择、网络连通性与写入接口的 204 响应。未授权查看汇总应返回 401 或要求登录。严禁在生产库预置展示数据。

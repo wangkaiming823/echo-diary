@@ -1,4 +1,4 @@
-import {fetchWeekly} from '../discovery/weekly.mjs'
+import {fetchWeekly} from './_lib/weekly.mjs'
 
 // Only this identical, public response may be shared by the edge cache.
 // No diary, cookie, user identifier or search term is passed to fetchWeekly.

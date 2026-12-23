@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fetchWeekly} from '../../discovery/weekly.mjs'
+import {fetchWeekly} from '../../dist/api/_lib/weekly.mjs'
 
 // 00:03 on New Year's Day in Beijing, still the previous day in UTC.
 const now=Date.parse('2025-12-31T16:03:00Z')

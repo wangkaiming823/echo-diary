@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { calendarDay, daysAgo, parsePulse } from '../../analytics/contract.mjs'
+import { calendarDay, daysAgo, parsePulse } from '../../dist/api/_lib/contract.mjs'
 import { aggregate, reportingApi } from '../../analytics/collector.mjs'
 
 const schema=readFileSync(new URL('../../analytics/schema.sql',import.meta.url),'utf8')

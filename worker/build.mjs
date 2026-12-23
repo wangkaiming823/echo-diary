@@ -16,13 +16,18 @@ const required = new Set([
 ]);
 const optional = new Set(['try.html','try.js','try.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
+// Vercel's project root is dist/. Its Node functions are not public
+// Worker assets. Keep the build's explicit allowlist for both directories.
+const functions = new Set(['api/diary-pulse.js','api/week.js','api/package.json',
+  'api/_lib/weekly.mjs','api/_lib/contract.mjs','api/_lib/weibo-trending-hot-search-LICENSE.txt']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {
   for(const dirent of await readdir(directory,{withFileTypes:true})) {
     const name=prefix+dirent.name;
-    if (dirent.isDirectory() && ['vendor','.openai','server'].includes(name)) {
+    if (dirent.isDirectory() && ['vendor','.openai','server','api','api/_lib'].includes(name)) {
       await inspect(join(directory,dirent.name),name+'/');
-    } else if (dirent.isFile() && (required.has(name) || optional.has(name))) staticFiles.push(name);
+    } else if (dirent.isFile() && functions.has(name)) continue;
+    else if (dirent.isFile() && (required.has(name) || optional.has(name))) staticFiles.push(name);
     else if (!dirent.isFile() || !generated.has(name)) throw Error('Unexpected file in the Sites output directory: '+name);
   }
 }
@@ -50,7 +55,7 @@ const api=(await readFile(join(project,'worker','api.js'),'utf8'))
   .replace(/^import .* from '\.\.\/dist\/enrichment\.js';?$/m,'')
   .replace("import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';",()=>enrich)
   .replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push);
-const wire=await readFile(join(project,'analytics','contract.mjs'),'utf8');
+const wire=await readFile(join(dist,'api','_lib','contract.mjs'),'utf8');
 const gate=await readFile(join(project,'analytics','relay.mjs'),'utf8');
 const relay='const handlePulseRelay=(()=>{\n'+wire.replace(/^export /gm,'')+'\n'+
   gate.replace(/^import .* from .*$/m,'').replace(/^export /gm,'')+'\nreturn handlePulseRelay;})();';
