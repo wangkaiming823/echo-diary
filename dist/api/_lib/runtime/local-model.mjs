@@ -14,6 +14,7 @@ const size=495107776
 const variants={
   cloud:{path:fileURLToPath(new URL('./cloud.gguf',import.meta.url)),digest:'500ace17cd1467830b0872c482b458954017daf1fe229db4b0c934ddadc62e6a'},
   review:{path:fileURLToPath(new URL('./review.gguf',import.meta.url)),digest:'00a359659630f491f5479e9ba1724f50f53f566a8525aa724c9118ed00457074'},
+  return:{path:fileURLToPath(new URL('./return.gguf',import.meta.url)),digest:'384d50f35b221f3d86f8a9e2bd977a76c3c8ba1c2a423de4844cb83e90b18a84'},
   quiet:{path:fileURLToPath(new URL('./quiet.gguf',import.meta.url)),digest:'bc27999d62d3cb1b2eec2d49a9a68400c72d340a462dfc1bfded0255d104408c'},
 }
 const root=join(tmpdir(),'echo-inference')
@@ -81,12 +82,11 @@ export async function infer({entries,mode},signal) {
     const sequence=style(ctx)
     for (const plan of sequence) {
       signal?.throwIfAborted()
-      const {system,body,echo,lead,temperature,seed,statement,avoid,prefer}=plan
+      const {system,body,echo,temperature,seed,statement,avoid,prefer}=plan
       const prefix='<|im_start|>system\n'+system+'<|im_end|>\n<|im_start|>user\n'
       const suffix='<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
       const tokens=[...model.tokenize(prefix,true),...model.tokenize(body,false),...model.tokenize(suffix,true)]
-      if(echo)tokens.push(...model.tokenize(ctx.source+'\n',false))
-      if(lead)tokens.push(...model.tokenize(lead,false))
+      if(echo)tokens.push(...model.tokenize((plan.anchor||ctx.source)+'\n',false))
       if(tokens.length+80>=1024)throw fail('length')
       const tokenBias=TokenBias.for(model)
       for(const [words,bias] of [[avoid,'never'],[prefer,{logit:plan.boost??.8}]]){
@@ -102,7 +102,7 @@ export async function infer({entries,mode},signal) {
           signal,disableContextShift:true,maxTokens:plan.adapter==='review'?76:48,temperature,topK:25,topP:.93,seed,tokenBias,
           repeatPenalty:{penalty:1.015,frequencyPenalty:.015},customStopTriggers:[end],
         })
-        const text=lead+response.trim()+(metadata.stopReason==='customStopTrigger'?end:'')
+        const text=response.trim()+(metadata.stopReason==='customStopTrigger'?end:'')
         const selected={...ctx,prompt:body}
         if(plan.adapter==='review'){
           const two=groundedReview(text,selected)

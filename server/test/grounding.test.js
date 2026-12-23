@@ -97,3 +97,32 @@ test('voice without punctuation and quotes preserve an actual snippet',()=>{
     assert.ok(style(ctx).length>0)
   }
 })
+test('a pair of real supporting actions can anchor a review even when a fear did not come true',()=>{
+  const first={...event,text:'下周面试。阿文陪我把开场练了五遍，还是怕被问起离职。'}
+  const last={...after,text:'面试结束了，怕的那个问题没被问到。出来看见阿文在楼下等我。'}
+  const review=context('review',[first,later,last])
+  assert.equal(review.source,'“阿文陪我把开场练了五遍” → “出来看见阿文在楼下等我”')
+  assert.equal(review.connection,true)
+  const [plan]=style(review)
+  assert.equal(plan.anchor,'“出来看见阿文在楼下等我”')
+  assert.equal(plan.body,'出来看见阿文在楼下等我。')
+  assert.ok(!grounded('面试被问到离职时你怎么回答？',review))
+  assert.ok(!grounded('阿文和老陈在楼下等你，谁先开口？',review))
+  for(const text of ['出来看见小冬在楼下等我。','阿文没在楼下等我。','如果阿文在楼下等我多好。','阿文约我下周打球。']){
+    assert.equal(context('review',[first,{...last,text}]).connection,false)
+  }
+  assert.ok(!context('review',[first,{...last,group:2}]).connection)
+  assert.ok(!context('revisit',[first,last]).connection)
+})
+test('revisits have no imposed opener and reject incoherent progress questions',()=>{
+  const first={...event,text:'明天有个面试。'}
+  const ctx=context('revisit',[first])
+  const plans=style(ctx)
+  assert.equal(plans[0].adapter,'return')
+  assert.ok(plans.every(p=>!p.lead))
+  assert.ok(!grounded('后来，面试消息还在这儿吗？',ctx))
+  assert.ok(grounded('面试还顺利吗？',ctx))
+  const stage=context('reply',[{...first,text:'怕第一句就唱错。'}])
+  assert.ok(!grounded('如果第一句唱错了，你会想唱哪一句？',stage))
+  assert.ok(grounded('如果第一句唱错了，你会想怎么接？',stage))
+})
