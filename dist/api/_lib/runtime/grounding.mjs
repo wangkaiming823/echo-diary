@@ -54,6 +54,23 @@ const tasks={
   comfort:'听朋友分享今天的事。说一句体贴的心里话，不追问。',
 }
 
+// Use a pair of independent actions only when both name the same person.
+// Merely mentioning a person in a plan, or sharing a place, is insufficient.
+// Nothing is added to the persistent memory index here.
+const namedSupport=/小(?!时|事|心|雨点|学|猫|狗|朋友|孩|家伙|路|区|店|组)[一-鿿]|阿[一-鿿]|爸爸|妈妈|外婆|奶奶|爷爷|哥哥|姐姐|姥姥|外公|妹妹|弟弟/gu
+function supportPair(first,last) {
+  const actions=text=>text.split(/[。！？、；，.?!,…“”「」\n]/u).map(s=>s.trim()).filter(s=>
+    s.length>=4&&s.length<=38&&!/[<>\\]|没|未|不|如果|可能|也许|希望|能否|准备|计划|明天|下周|怕|担心|要是|假如/u.test(s)&&
+    /陪我|陪着我|接我|接住|帮我|帮着我|等我|等着我|抱了我|送我|替我|给我|牵着我|拉着我|跟我一起|为我|留给我|冲我笑/u.test(s))
+  const after=actions(last)
+  for(const a of actions(first)){
+    const names=a.match(namedSupport)||[]
+    if(names.length!==1)continue
+    const b=after.find(t=>t!==a&&t.includes(names[0])&&t.match(namedSupport)?.length===1)
+    if(b)return [a,b]
+  }
+}
+
 export function reading({entries,mode}) {
   const last=entries.at(-1)
   // Never blend independent topics, or use one person's plan to answer
@@ -66,11 +83,16 @@ export function reading({entries,mode}) {
   const before=distinct?evidence(first.text,'before').filter(t=>!focus.includes(t)):[]
   // Reserve room for a complete generated question in the short reply.
   if(mode==='reply'&&focus[0]?.length+before[0]?.length>88)before.length=0
+  const connection=distinct&&supportPair(first.text,last.text)
+  if(connection){
+    before.unshift(connection[0])
+    focus.unshift(connection[1])
+  }
   const paired=!!(before.length&&focus.length)
   if(mode==='review'||mode==='reply')mode=paired?'review':'reply'
   const source=focus.length?[before[0],focus[0]].filter(Boolean).map(s=>'“'+s+'”').join(' → '):''
   const prompt=paired?'当时：'+first.text+'\n后来：'+last.text:last.text
-  return {source,focus,before,paired,prompt,system:tasks[mode],last,first,revisit,mode}
+  return {source,focus,before,paired,prompt,connection:!!connection,system:tasks[mode],last,first,revisit,mode}
 }
 
 // A question is allowed to introduce a possibility or a feeling. It should
@@ -99,8 +121,9 @@ export function grounded(line,ctx,statement=false) {
       /当时|那一刻|完成了|事后|后来|上次|已经|结果出来|结束后|那天|想起那次|今天.{0,8}时|说完|那一次|过后|回来时|回来的|唱错的那|练出来的|那会儿|那阵子/u.test(line)&&
       !/如果|万一|假如|要是|希望/u.test(line))return false
   if(revisit&&(!/进展|近况|怎么样|怎样|安排|动静|消息|后续|还好|现在|还在|还想|还打算|过得|有机会|有没有|定下|变化|好些|了吗|了没|改期|最近|这几天|这两天|说法|着落|还顺利|有空|打算|去了吗|决定|计划/u.test(line)||
-      /终于|总算|已经|之后|以后|搬家后|回来|结束|开完|回来后|办完|过后|那一刻|当时|的时候|那会儿|那阵子|那天|多开心|明天|昨天|上周|今天/u.test(line)))return false
+      /终于|总算|已经|之后|以后|搬家后|回来|结束|开完|回来后|办完|过后|那一刻|当时|的时候|那会儿|那阵子|那天|多开心|还在这|还在那|消息还|消息有消息|变化吗吗|还在吗|你有想怎么|怎么样吗|明天|昨天|上周|今天/u.test(line)))return false
   if(/点多才睡|点才睡/.test(last.text)&&/睡到/.test(line))return false
+  if(/唱错|忘词|出错|弹错|说错/u.test(last.text)&&/唱哪|弹哪|错哪|先唱|哪一句|哪句唱|哪一首|哪首歌|想错|会怎么错|选哪/.test(line))return false
   if(/送了我|送给我|给我/.test(last.text)&&/你挑|你先挑|你选/.test(line))return false
   if(/没(?:有)?被问|没问到/u.test(last.text)&&/问到你|被问|问起|怎么回答|怎么回的|你答了|怎么答/u.test(line)&&!/没(?:有)?被问|没问到/u.test(line))return false
   const shared=Array.from(speech.matchAll(/(?=([一-鿿]{2}))/gu),m=>m[1]).filter(v=>
@@ -125,19 +148,16 @@ export function style(ctx) {
   const paired=ctx.paired&&!!past
   const body=paired?'当时：'+past+'。\n后来：'+current+'。':
     current.length>35&&ctx.last.text.length>54?ctx.last.text:current+'。'
-  const plan={system:ctx.system,body,echo:true,lead:'',seed:33,temperature:.32}
+  const plan={system:ctx.system,body,echo:true,seed:33,temperature:.32}
   const avoid=['建议','我们','对方','员工','大家','什么意思','接话','有空','哪次','反应']
   if(ctx.revisit){
-    const revisit={...plan,seed:49,temperature:.46,lead:'后来，',boost:1.2,
-      avoid:[...avoid,'时候','已经','当时','担心','完','那天','之后','上次','之前','准备','心情','心里','哪里',
-        '细节','感受','感觉','哪些','想法','今天','明天','昨天','为什么','最近','那会儿','那阵子','看法','新','期待','第一排','感想','希望','体会','想说'],
-      prefer:['怎么样','消息','安排','进展','现在','吗','有没有','还']}
-    const progress={...revisit,seed:17,temperature:.49,boost:1.8,
-      avoid:[...revisit.avoid,'你','计划','怎么','想','会','是否','一次','说','哪','有什么','打算','对'],
-      prefer:['怎么样','消息','还','进展','机会','安排','吗','有','没有','现在','最近','有没有','顺利','还好']}
-    return [ahead.test(current)?progress:{...revisit,lead:'',avoid:[...revisit.avoid,'计划','安排']},
-      revisit,{...revisit,lead:'',seed:33,temperature:.34},
-      {...revisit,lead:'',echo:false,seed:71,temperature:.54}]
+    // A return is generated from the planned event alone. Avoid forcing
+    // 'news', 'a change', or a fixed beginning onto every kind of plan.
+    const follow={...plan,adapter:'return',temperature:.32}
+    const blocked=[...avoid,'之后','当时','已经','终于','完成','那时','明天','今天','昨天','这里','那阵子']
+    return [follow,{...follow,seed:54,temperature:.56,avoid:blocked},
+      {...plan,seed:33,temperature:.34,avoid:blocked},
+      {...follow,echo:false,seed:71,temperature:.55,avoid:blocked}]
   }
   const plans=[]
   const quiet=/困死|困得|很困|不想说话|不想聊|别问我|别追问|累|累死|没电了|疲惫|疲倦|困了|好困|想睡|失眠|心酸|想哭|难受|难过|伤心|没力气|心情差|低落|失落|委屈|好烦|很烦|烦透|心好乱|很慌|想静静|睡不着|不想动|不想干|没劲了|很孤单/
@@ -156,18 +176,29 @@ export function style(ctx) {
       avoid:['想','睡到','睡觉','怎么','过了','打算','几点','睡得','睡']})
   }
   if(paired){
+    if(ctx.connection){
+      // The two quotes already show the link. Ask about the most recent
+      // action without inventing what happened between the two memories.
+      plans.push({...plan,system:tasks.reply,body:current+'。',anchor:'“'+current+'”'})
+    }
     // A comparison is useful only if both halves can be grounded. If
     // not, try a fresh, single question without a declaration of fact.
     plans.push({...plan,adapter:'review',temperature:.35})
     if(/没(?:有)?被问|没(?:有)?问到|没发生|没出现/u.test(current)){
-      plans.push({...plan,adapter:'review',temperature:.29})
+      plans.push({...plan,body:ctx.prompt,seed:33,temperature:.33,
+        avoid:['回答','答','要是','如果','怎么答','假如','问到','被问']})
     }
     plan.avoid=[...avoid,'为什么','回答','哪一点','突然']
     plan.prefer=['当时','现在','想起','记得','心里','感觉','最']
   }
   plans.push(plan,{...plan,seed:71,temperature:.57,avoid:[...avoid,'今天','最近','为什么','到底','之后','过去'],
     prefer:['最','你','记得','想起','心里','想','要是','如果','在意']},
-    {...plan,body:paired?body:ctx.last.text,echo:false,seed:91,temperature:.45,avoid})
+    {...plan,body:ctx.prompt,echo:false,seed:91,temperature:.45,avoid})
+  if(!paired&&worry.test(current))plans.push({...plan,seed:17,temperature:.49,
+    avoid:[...avoid,'哪','哪一','哪句','知道','当时','后来','感觉','已经','为什么','怎么改'],
+    prefer:['最','你','如果','要是','怎么','想','希望','希望你']})
+  if(paired)plans.push({...plan,body:ctx.last.text,system:tasks.reply,anchor:'“'+current+'”',
+    seed:55,temperature:.39,avoid:[...avoid,'如果','要是','假如','建议']})
   return plans
 }
 
