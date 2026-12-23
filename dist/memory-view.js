@@ -20,7 +20,7 @@ function field(text,control) {
   return label
 }
 
-export function mountMemory(root,{index,enabled,engine,cloud,care,planStore,change,link,
+export function mountMemory(root,{index,enabled,gentle=true,engine,cloud,care,planStore,change,link,
     configure,read,write,review,returnTo,tryStory,wardrobe}) {
   const screen=el('section',null,'memory-book')
   const controller=new AbortController()
@@ -59,6 +59,14 @@ export function mountMemory(root,{index,enabled,engine,cloud,care,planStore,chan
   }
   toggle.onchange=()=>apply(()=>configure({memory:toggle.checked}),toggle)
   settings.append(label,field('记住我写过的人和事',toggle),explain)
+  if(enabled) {
+    const ask=el('input')
+    ask.type='checkbox'
+    ask.checked=gentle
+    ask.onchange=()=>apply(()=>configure({gentle:ask.checked}),ask)
+    settings.append(field('隔天关心我挂念的事',ask),
+      el('small','昨天最后一篇还有牵挂时，首页会带回那段话。可以跳过，不会发系统通知。'))
+  }
   const source=el('select')
   const explanation=el('small')
   source.add(new Option('只整理原文','off'))

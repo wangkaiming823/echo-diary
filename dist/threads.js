@@ -330,6 +330,45 @@ export function buildThreads(rows, {now=new Date(),links={},hidden=[],dismissed=
   return {threads,people:[...people.values()].sort((a,b)=>b.count-a.count || latest(b)-latest(a))}
 }
 
+// Literal interests remain discoverable outside a single plan's time window.
+// A title or a hashtag can be the writer's own, without a built-in category.
+export function literalTopics(text) {
+  return [...new Set(text.match(/《[^《》\n]{1,40}》|#[\p{L}\p{N}_]{2,24}|小提琴|大提琴|吉他|钢琴|尤克里里|萨克斯|单簧管|摄影|素描|水彩|做陶|游泳|潜水|烘焙|烤面包|咖啡豆|插花|养花|种菜|写小说|写歌|画画|书法|攀岩|瑜伽|拳击|乒乓球|羽毛球|排球|网球|骑行|滑雪|马拉松|遛狗|排练|合唱|编程|考研|考公|外语|英语|日语|法语|西班牙语|露营|旅行|跳舞|陶艺|手帐/gu)||[])]
+}
+
+// This is a reading filter over an already privacy- and date-scoped view.
+// It never modifies inferred links, schedules, or the one-account index.
+export function recurringTopics(threads) {
+  const grouped=new Map()
+  const activity=events.filter(([key])=>/^(跑步|散步|健身|看书|爬山|做饭|练琴|看展|听课|学车|搬家|上台|投[稿简]|交稿|面试|演出|比赛|学习|读书)$/u.test(key))
+  for (const thread of threads) for (const row of thread.sources) {
+    const tags=new Set(literalTopics(row.content))
+    for(const [key,re] of activity) if(re.test(row.content))tags.add(key)
+    for(const name of tags) {
+      if(!grouped.has(name))grouped.set(name,{name,byId:new Map(),dates:new Set(),threads:new Set()})
+      const item=grouped.get(name)
+      item.byId.set(row.id,row)
+      item.dates.add(calendarDay(row.time))
+      item.threads.add(thread.id)
+    }
+  }
+  const result=[]
+  for(const {name,byId,dates,threads:ids} of grouped.values()) {
+    if(dates.size<2||ids.size<2)continue
+    const sources=[...byId.values()].sort((a,b)=>a.time-b.time)
+    result.push({name,sources,days:dates.size})
+  }
+  // If the same sources match two categories, keep one descriptive label.
+  const seen=new Set()
+  return result.sort((a,b)=>b.days-a.days||latest(b)-latest(a)||b.name.length-a.name.length)
+    .filter(item=>{
+      const signature=JSON.stringify(item.sources.map(r=>r.id))
+      if(seen.has(signature))return false
+      seen.add(signature)
+      return true
+    })
+}
+
 // Retrieve exact rows only. Never let a later entry's person or event turn
 // an earlier, unrelated entry into evidence for today's reply.
 export function recallContext(index, row, limit=3) {
@@ -340,7 +379,7 @@ export function recallContext(index, row, limit=3) {
   const pattern = events.find(([name])=>name===info.key)?.[1]
   // Also retrieve a distinctive literal detail such as a book title or an
   // instrument, without trusting the author's or model's metadata.
-  const details = row.content.match(/《[^》\n]{1,40}》|小提琴|大提琴|吉他|钢琴|尤克里里|萨克斯/gu) || []
+  const details = literalTopics(row.content)
   const matches = []
   for (const thread of index.threads) {
     const position = thread.sources.findIndex(source=>source.id===row.id)

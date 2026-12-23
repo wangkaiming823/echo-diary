@@ -98,3 +98,13 @@ test('review model data omits author, past AI replies, attachments and unrelated
   assert.equal(item.content,'妈妈陪我读书。')
   assert.deepEqual(threads[0].people,['妈妈'])
 })
+
+test('a comparison highlights what actually happened to the feared question',()=>{
+  const first=note('a',6,'明天要去面试。小南陪我做了自我介绍练习，最担心被问到为什么离职。')
+  const compare=part=>{
+    const last=note('b',4,'面试结束了。'+part+'，出门看见小南在等。')
+    return reviewWindow(buildThreads([first,last],{now,links:{b:'a'}}),'7',now).threads[0]
+  }
+  assert.equal(compare('最怕的那个问题居然没被问到').outcome,'最怕的那个问题居然没被问到')
+  assert.equal(compare('要是最怕的那个问题没被问到就好了').outcome,'面试结束了')
+})

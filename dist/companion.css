@@ -113,6 +113,7 @@
   .cloud-preview>p{font-size:.81rem}
 }
 .cloud-evidence {font-size:.88em;color:#4d6955;font-weight:450}
+.cloud-observation {font-weight:500;color:#314e3f}
 .cloud-question {font-weight:630;color:#234635}
 .cloud-trial .trial-next {display:block;margin-top:12px;border-radius:23px;padding:9px 13px;background:#e6efdd;font-weight:600}
 .life-ai-panel .life-write {margin-top:12px;display:block;background:#fffcf5}

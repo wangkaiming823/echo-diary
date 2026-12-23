@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+m3*/
+model3/
+*.gguf
+*.safetensors
+runs/

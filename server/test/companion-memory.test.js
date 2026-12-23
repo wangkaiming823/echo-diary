@@ -124,3 +124,28 @@ test('the index and excerpt builder do not even read excluded capsule text',()=>
   assert.equal(book.index(locked,true,date(4)).notes.length,0)
   assert.deepEqual(passages([{sources:locked}],'review',date(4)),[])
 })
+
+test('only yesterday’s last visible concern can reappear, locally, below actual appointments',()=>{
+  const db=local(), book=companionMemory(db,'mine')
+  const worry=row('w',22,'我还是有点担心阿哲会误会我说的那句话。')
+  const read=(rows,day=23,gentle=true)=>book.index(rows,true,date(day),gentle)
+  assert.deepEqual(read([worry]).choices.map(c=>c.kind),['concern'])
+  assert.deepEqual(read([worry]).reminders,[])
+  assert.deepEqual(read([worry],23,false).choices,[])
+  assert.deepEqual(read([worry],22).choices,[])
+  assert.deepEqual(read([worry],24).choices,[])
+  assert.equal(db.dump(),'')
+  for(const late of ['阿哲回消息了。','不想聊，别再提。','我们和好了。','这是个秘密。']){
+    const newer=row('n',23,late)
+    assert.deepEqual(read([worry,newer]).choices,[])
+  }
+  for(const text of ['我最担心的事已经解决。','我一直担心阿哲，但现在放心了。','我还是担心下周会下雨。','我还是担心那件事，不想聊了。','我不担心这件事。']) {
+    assert.deepEqual(read([row('x',22,text)]).choices,[],text)
+  }
+  book.plans.change('w',1,date(22))
+  assert.deepEqual(read([worry]).choices.map(c=>c.kind),['appointment'])
+  book.change('dismissed',['w'])
+  assert.deepEqual(read([worry]).choices,[])
+  book.change('hidden',['w'])
+  assert.deepEqual(read([worry]).notes,[])
+})

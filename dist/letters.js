@@ -1,14 +1,6 @@
 import { inJournal, isGuestExample, moods } from './storage.js'
 import { isPrivateMoment } from './memory.js'
 
-const endings = [
-  '愿你还能遇见一些不必赶时间的片刻。',
-  '哪天想再读一遍，这份开心一直在这里。',
-  '等有了下文，再来告诉我吧。',
-  '不用急着把心情整理好。写到这里也很好。',
-  '不用马上给出答案，慢慢来就好。',
-  '要是现在想歇一歇，信就读到这里吧。',
-]
 const monthOf = date => date.getFullYear() * 12 + date.getMonth()
 const stamp = date => (date.getMonth() + 1) + '月' + date.getDate() + '日'
 const dayOf = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
@@ -133,7 +125,7 @@ export function readLetter(archive, { month = null, week = null, memory = false 
     : '读完 ' + range + ' 的来信，想对那时的自己说些什么？'
   return {
     range, monthly, count:records.length, mood:subject.mood, lines, quote:picked?.sentence || '',
-    ending:endings[subject.mood], sources:ordered.map(row => sourceLabel(row,ordered)), prompt,
+    sources:ordered.map(row => sourceLabel(row,ordered)), prompt,
     replyKey:replyKey(start,monthly),
   }
 }

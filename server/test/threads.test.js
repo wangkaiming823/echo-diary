@@ -247,3 +247,22 @@ test('a worry or a concluded meeting cannot settle a pending decision',()=>{
   const future = note('d','明年一月二日去面试。',20)
   assert.equal(index([future,note('e','上次的面试没过。',22)]).threads.length,2)
 })
+
+test('recurring interests span real dates and keep stories separate, without using metadata',async()=>{
+  const {recurringTopics}=await import('../../dist/threads.js')
+  const a=note('early','重读《西行漫记》，坐上地铁就没抬过头。',-450)
+  const b=note('recent','今天搬家时，把《西行漫记》放在了手边。',-16)
+  const c=note('art','第一节钢琴课。',2)
+  const d=note('later','钢琴现在放在朝南的阳台旁边。',19)
+  const e=note('t','约好周天去陶艺教室。',18)
+  const result=index([a,b,c,d,e,note('again','陶艺教室今天关门。',18),
+    note('no','陶艺手记。',9,{sealed:true}),note('x','画了一棵树。',17,{summary:'《西行漫记》 钢琴'})])
+  const original=JSON.stringify(result)
+  const topics=recurringTopics(result.threads)
+  assert.deepEqual(topics.map(t=>t.name),['钢琴','《西行漫记》'])
+  assert.deepEqual(topics[1].sources,[a,b])
+  assert.equal(topics[0].days,2)
+  assert.deepEqual(recallContext(result,d),[c])
+  assert.equal(JSON.stringify(result),original)
+  assert.deepEqual(recurringTopics([{id:'t',sources:[a,b]}]),[])
+})

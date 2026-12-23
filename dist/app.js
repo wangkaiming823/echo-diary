@@ -169,7 +169,7 @@ function modelMode(){
   if(mode==='device')return 'device'
   return publicWeb&&mode!=='off'?'cloud':'off'
 }
-function bookIndex(now=new Date()){return memories.index(rows,memoryOn(),now)}
+function bookIndex(now=new Date()){return memories.index(rows,memoryOn(),now,prefs().gentle!==false)}
 function syncCare() {
   if(memories&&plannedQuestions)try{
     if(!memoryOn()||modelMode()==='off')plannedQuestions.clear()
@@ -225,7 +225,7 @@ function openMemories(returnTo) {
     reopen()
   }
   disposers.push(mountMemory(area,{
-    index:bookIndex(),enabled:memoryOn(),engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,
+    index:bookIndex(),enabled:memoryOn(),gentle:prefs().gentle!==false,engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,
     read:r=>fromMemory(r,reopen,'返回小云朵'),write:continueThread,
     review:()=>openReview(),tryStory:modelMode()!=='off'?openCloudTrial:null,returnTo,
     change:(...args)=>update(()=>model.change(...args)),

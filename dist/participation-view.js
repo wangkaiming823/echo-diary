@@ -106,9 +106,7 @@ export function pulseControls(stats,modal,notify) {
       buttons(controls)
       card.append(el('strong','愿意参与使用统计吗？'),
         el('p','按随机编号统计打开、写下、看到追问和补写。不上传日记和搜索词。'),controls)
-      const mail=root.querySelector('.desk-links')
-      if (mail) mail.before(card)
-      else root.append(card)
+      root.append(card)
     },
     control() {
       const button=action('',open,'rw-profile pulse-control')
