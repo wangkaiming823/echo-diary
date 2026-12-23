@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/diary-pulse.mjs": {"includeFiles":"api/_lib/contract.mjs"},
+    "api/week.mjs": {"includeFiles":"api/_lib/weekly.mjs"}
+  }
+}

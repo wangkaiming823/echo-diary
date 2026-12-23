@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import pulse from '../../dist/api/diary-pulse.js'
-import week from '../../dist/api/week.js'
+import pulse from '../../dist/api/diary-pulse.mjs'
+import week from '../../dist/api/week.mjs'
 import {handlePulseRelay} from '../../analytics/relay.mjs'
 
 // Every external hop is a local stub. No runtime credentials or network.
@@ -28,23 +28,22 @@ function post(body=JSON.stringify(sample),headers={}) {
 }
 const get={method:'GET',url:'/api/week',headers:sensitive}
 async function run(route,req) {
-  const headers={}
-  let ended=0,body
-  const res={
-    statusCode:200,
-    setHeader(name,value){headers[name.toLowerCase()]=value},
-    end(value=''){ended++;body=value},
-  }
-  await route(req,res)
-  assert.equal(ended,1)
+  const request=new Request(origin+req.url,{
+    method:req.method,
+    headers:Object.entries(req.headers).filter(([,v])=>v!==undefined),
+    body:req.method==='GET' ? undefined : req.body,
+  })
+  const res=await route.fetch(request)
+  const body=await res.text()
+  const headers=Object.fromEntries(res.headers)
   assert.equal(headers['x-content-type-options'],'nosniff')
   assert.equal(JSON.stringify({headers,body}).includes(privateText),false)
   assert.equal(JSON.stringify({headers,body}).includes(env.PULSE_ACCESS),false)
-  if (route===pulse || res.statusCode!==200) {
+  if (route===pulse || res.status!==200) {
     assert.equal(body,'')
     assert.match(headers['cache-control'],/no-store/)
   }
-  return {status:res.statusCode,headers,body}
+  return {status:res.status,headers,body}
 }
 async function checkRelay(res,expected) {
   assert.equal(res.status,expected)
@@ -106,8 +105,11 @@ test('the public route drops unsafe origins, query strings, extra content and in
     [post(' '.repeat(513)),400],[post('not-json'),400],[post(sample),400],
     [post(JSON.stringify({...sample,body:privateText})),400],
     [post(JSON.stringify({...forget,search:privateText})),400],
-    [{...post(),get body(){throw Error(privateText)}},400],
+
   ]) assert.equal((await run(pulse,req)).status,code)
+  const interrupted=new Request(origin+'/api/diary-pulse',{method:'POST',headers:post().headers,duplex:'half',
+    body:new ReadableStream({start(c){c.error(Error(privateText))}})})
+  assert.equal((await pulse.fetch(interrupted)).status,400)
   assert.equal(outgoing.callCount(),0)
 })
 
