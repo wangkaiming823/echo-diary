@@ -270,7 +270,7 @@ export class DiaryStore {
     try {
       await transaction('readwrite', (store) => store.add(local))
     } catch (error) {
-      if (error.name === 'ConstraintError') throw Error('这份草稿已经保存过，请先到回声查看。')
+      if (error.name === 'ConstraintError') throw Object.assign(Error('这份草稿已经保存过，请先到回声查看。'), {status:409})
       throw error
     }
     return local
@@ -286,14 +286,14 @@ export class DiaryStore {
         ).record,
       )
     const updated = await this.updateLocal(row.id, current => {
-      if (!sameRevision(row, current)) throw Error(conflict)
+      if (!sameRevision(row, current)) throw Object.assign(Error(conflict), {status:409})
       return checkedLocalRow({
         ...mergeRecordPatch(current, fields),
         account:this.name, id:current.id, personal:true, revision:(current.revision ?? 0)+1,
         reply: fields.response ?? fields.reply ?? current.reply,
       })
     })
-    if (!updated) throw Error('这条记录暂时无法修改。')
+    if (!updated) throw Object.assign(Error('这条记录暂时无法修改。'), {status:404})
     return updated
   }
   async updateLocal(id, change) {

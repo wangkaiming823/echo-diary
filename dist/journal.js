@@ -1,6 +1,5 @@
 import {letterArchive} from './letters.js'
 import {inJournal, moods} from './storage.js'
-import {mountBuddy} from './buddy.js'
 import {localThemes} from './enrichment.js'
 export {extractedFields} from './enrichment.js'
 export const faces = ['😌','😊','🤩','😢','😰','😮‍💨']
@@ -73,104 +72,6 @@ export const meadow=`<svg class="meadow" viewBox="0 0 360 168" preserveAspectRat
   <g fill="#f7c36d"><circle cx="36" cy="133" r="2.7"/><circle cx="314" cy="136" r="2.2"/><circle cx="103" cy="147" r="3"/><circle cx="26" cy="158" r="3"/></g>
 </svg>`
 
-export function showToday(root,rows,compose,followUp,insight,actions) {
-  const $=id=>root.querySelector('#'+id)
-  const now=new Date()
-  const {marks,days,sample}=weekMarks(rows,now)
-  const latest=marks.at(-1).mood
-  root.innerHTML=`<div class="today-page">
-    <section class="cloud-scene">${meadow}<button class="today-buddy" id="todayBuddy" aria-label="和小云朵说说话"></button>
-    <button id="changeLook" aria-label="给小云朵换装"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 7a2.4 2.4 0 1 1 3 2.4L12 10v2m0 0 9 5v2H3v-2Z"/></svg>换装</button></section>
-    <section class="prompt"><h2 id="dailyHeading"></h2><p id="dailyNote"></p>
-      <div id="moodStrip" aria-label="轻点表情记下心情"></div>
-      <div class="write-actions"><button class="primary" id="recordToday"></button><button id="sealToday">寄给未来</button></div>
-      <div id="followControls"></div>
-    </section>
-    <button class="week-mail" id="readWeek"><span class="week-top"><strong>小云朵来信</strong><span id="weekHint"></span></span><span id="weekMarks"></span></button>
-  </div>`
-  const hour = now.getHours()
-  root.querySelector('.cloud-scene').dataset.scene = hour < 5 || hour >= 19 ? 'evening'
-    : hour >= 16 ? 'sunset' : hour < 9 ? 'morning' : 'day'
-  const host=$('todayBuddy')
-  const buddy=mountBuddy(host)
-  buddy.setMood(latest)
-  host.onclick=$('recordToday').onclick=followUp ? followUp.answer : compose
-  $('changeLook').onclick=actions.wardrobe
-  $('sealToday').onclick=actions.capsule
-  $('dailyHeading').textContent=followUp?.question || (latest===undefined ? '此刻，你的心情是什么颜色？' : '现在的你，感觉怎么样？')
-  $('dailyNote').textContent='轻点表情，记下这一刻'
-  $('recordToday').textContent=followUp ? '告诉小云朵' : '说说今天'
-  if(followUp) {
-    for(const [label,handler] of [['回看原文',followUp.recall],['晚点再说',followUp.later],['跳过',followUp.skip]]) {
-      const b=text('button',label)
-      b.className=handler===followUp.recall?'follow-recall':'follow-action'
-      b.onclick=handler
-      $('followControls').append(b)
-    }
-  }
-  const strip=$('moodStrip')
-  moods.forEach((name,i)=>{
-    const b=text('button','')
-    b.setAttribute('aria-label','记下'+name)
-    b.innerHTML=stamp(i)
-    b.append(text('span',name))
-    b.onclick=async()=>{
-      for(const item of strip.children) item.disabled=true
-      buddy.setMood(i)
-      try { await actions.quick(i) }
-      finally {
-        if (strip.isConnected) {
-          buddy.setMood(latest)
-          for(const item of strip.children) item.disabled=false
-        }
-      }
-    }
-    strip.append(b)
-  })
-  if(actions.saved) {
-    buddy.setState('saved',650)
-    const undo=text('button','撤销')
-    undo.onclick=actions.undo
-    const open=text('button','补写一句')
-    open.onclick=actions.expand
-    $('dailyNote').replaceChildren(text('span','已记下「'+moods[actions.saved.mood]+'」'),open,undo)
-    $('dailyNote').setAttribute('role','status')
-  }
-  $('readWeek').onclick=actions.letters
-  $('weekHint').textContent=(sample?'示例 · ':'')+(days?'近 7 天记了 '+days+' 天　›':'记一次，就有回信　›')
-  for(const {date,mood} of marks) {
-    const node=text('span','')
-    if(mood!==undefined) node.innerHTML=stamp(mood)
-    else node.append(text('i',''))
-    node.append(text('small',day(date)===day(now)?'今':'日一二三四五六'[date.getDay()]))
-    node.setAttribute('aria-label',date.toLocaleDateString('zh-CN')+' '+(moods[mood]||'未记录'))
-    $('weekMarks').append(node)
-  }
-  if (insight) {
-    const card = text('button','')
-    card.className = 'cloud-insight'
-    card.append(text('strong','小云朵的发现'),text('span',insight.text),text('small','看看这些日记 ›'))
-    card.onclick=insight.open
-    root.querySelector('.today-page').append(card)
-  }
-  if (!insight && !followUp && actions.inspire) {
-    const daily = text('section','')
-    daily.className = 'day-question'
-    const open = text('button','')
-    const heading = text('span','今天的一问')
-    const question = text('strong',actions.inspire())
-    open.id = 'dailyQuestion'
-    open.append(heading,question)
-    open.onclick = () => actions.answer(question.textContent)
-    const swap = text('button','换一题')
-    swap.setAttribute('aria-label','换一道问题')
-    swap.onclick = () => { question.textContent=actions.inspire(true) }
-    question.setAttribute('aria-live','polite')
-    daily.append(open,swap)
-    root.querySelector('.today-page').append(daily)
-  }
-  return () => buddy.destroy()
-}
 // Freeze the ranking inputs for this visit. Viewing a card affects the next visit,
 // not the ordering when the user comes back from another tab.
 export function createHighlightHistory(account, storage, random = Math.random) {

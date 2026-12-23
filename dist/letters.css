@@ -73,6 +73,15 @@
   letter-spacing: .12em;
   color: var(--lt-ink);
 }
+.lt-current {
+  display: block;
+  min-height: 36px;
+  padding: 0 10px 0 0;
+  background: transparent;
+  font: 500 .79rem/1.4 'PingFang SC', sans-serif;
+  color: #4c6a58;
+}
+.lt-current::after { content: ' ›'; }
 .lt-paper p { margin: .58em 0 0; text-wrap: pretty }
 .lt-paper blockquote {
   margin: .65em 0;
@@ -113,15 +122,26 @@
   color: var(--lt-ink);
   padding: 5px 9px;
 }
-.lt-reply {
-  display: block;
-  width: 100%;
-  min-height: 44px;
+.lt-actions {
+  display: flex;
+  gap: 8px;
   margin-top: 10px;
+}
+.lt-actions button {
+  min-height: 44px;
+  padding-inline: 8px;
+  font-size: .93rem;
+  font-weight: 600;
+}
+.lt-write {
+  flex: 1;
+  background: #e5ecdf;
+  color: var(--lt-ink);
+}
+.lt-reply, .lt-write:only-child {
+  flex: 1.6;
   background: #496655;
   color: #fff;
-  font-size: .95rem;
-  font-weight: 600;
 }
 .lt-box button:focus-visible {
   outline: 2px solid var(--lt-ink);

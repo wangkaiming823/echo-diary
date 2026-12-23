@@ -285,7 +285,7 @@ export function mountProfile(root, options) {
     }
   }
   settings.append(field('小云朵主动关心', memory),
-    element('p', '在本机从日记中寻找以前聊过的人和事。每天最多问一次，胶囊不参与。'))
+    element('p', '开启后，小云朵会在本机读日记，写完可追问一句，回访和往日邮票也会出现。胶囊不参与。'))
   const disposeLocalAI = localAISetting(settings, prefs, savePrefs)
 
   if (cloud && session?.enrichEnabled) {

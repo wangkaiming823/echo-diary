@@ -13,21 +13,12 @@
 .cloud-scene .today-buddy {height:100%;padding:0;background:none}
 .cloud-scene .today-buddy .buddy {--bd-size:min(49vw,clamp(148px,23vh,203px))}
 #changeLook {display:flex;gap:4px;align-items:center;position:absolute;top:11px;left:12px;padding:6px 10px;background:#ffffffae;border-radius:22px;color:#38564a;font-size:.78rem}
-.today-page .prompt {background:transparent;border:none;margin:0;padding:0 0 2px}
-.today-page .prompt h2 {font-size:1.14rem;line-height:1.48;margin:2px 0 0;letter-spacing:.012em}
 #dailyNote {margin:3px 0 8px;color:#6e7a6c;font-size:.81rem;min-height:25px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
 #dailyNote button {padding:3px 6px;color:#32604d;font-weight:600;background:none}
 #moodStrip {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:0}
 #moodStrip button {display:grid;place-items:center;gap:3px;font-size:.8rem;padding:3px 0;background:none}
 #moodStrip svg {display:block;width:min(11vw,44px);transition:transform .16s ease}
 #moodStrip button:is(:hover,:focus-visible) svg {transform:translateY(-3px) rotate(-6deg)}
-.write-actions {display:grid;grid-template-columns:1.15fr 1fr;gap:10px;margin-top:15px}
-.write-actions button,#recordToday.primary {font-size:.94rem;margin:0;min-height:46px;border-radius:23px;width:100%;padding:10px 4px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px}
-#recordToday.primary {background:var(--accent);color:#fff}
-#sealToday {background:#e6ebe0;color:#415a47}
-.write-actions button::before {content:'';width:19px;height:19px;background:currentColor}
-#recordToday::before {mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linecap='round' stroke-width='2'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10a7 7 0 0 0 14 0m-7 7v4m-3 0h6'/%3E%3C/svg%3E") center/contain no-repeat}
-#sealToday::before {mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='M2 10L22 3l-7 19-5-8zM10 14 22 3'/%3E%3C/svg%3E") center/contain no-repeat}
 #followControls {display:flex;justify-content:center;flex-wrap:wrap}
 #followControls button {font-size:.8rem;padding:9px 11px 2px;margin:0;background:none}
 .week-mail {background:#fffcf4;border-radius:21px;padding:16px;border:1px solid #eee8d9;color:#424a40}
@@ -85,13 +76,3 @@
 }
 :root:not([data-cloud-look=bloom]) [data-scene=evening] .sky-day {display:none}
 :root:not([data-cloud-look=bloom]) [data-scene=evening] .sky-night {display:inline}
-.day-question {
-  display:flex; align-items:center; gap:5px; padding:3px 4px 3px 0;
-  background:#eaeee5; border-radius:20px; overflow:hidden;
-}
-.day-question button { background:transparent; color:#41574a; font-size:.8rem; padding:8px 12px; }
-.day-question button:last-child {flex:none; min-height:44px; color:#526d5a}
-#dailyQuestion { flex:1; min-width:0; display:grid; gap:4px; text-align:left; padding:10px 0 10px 16px; }
-#dailyQuestion span {font-size:.75rem; color:#556a56}
-#dailyQuestion span::before {content:'✎'; display:inline-block; font-size:.98rem; margin-right:6px}
-#dailyQuestion strong {font-size:.93rem; font-weight:550; color:#304336; text-wrap:pretty}

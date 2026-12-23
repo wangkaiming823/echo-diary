@@ -39,10 +39,12 @@ const aliases = [
   ['答辩', /(?:论文|毕业|开题)?答辩/u],
   ['摄影', /摄影|拍照/u],
   ['爬山', /爬山|登山/u],
+  ['小猫', /猫咪|小猫|橘猫|猫猫|流浪猫/u],
+  ['日落', /日落|夕阳|晚霞/u],
 ]
-const keywords = '项目 同事 开会 汇报 面试 上班 方案 复习 论文 考试 课程 读书 学校 朋友 家人 爸爸 妈妈 同学 聚会 伴侣 攀岩 剑道 散步 健身 游泳 训练 做饭 咖啡 早餐 午餐 晚餐 烘焙 蛋糕 画画 写作 练琴 音乐 写歌 旅行 公园 海边 露营'.split(' ')
+const keywords = '项目 同事 开会 汇报 面试 上班 方案 复习 论文 考试 课程 读书 学校 朋友 家人 爸爸 妈妈 同学 聚会 伴侣 攀岩 剑道 散步 健身 游泳 训练 做饭 咖啡 早餐 午餐 晚餐 烘焙 蛋糕 画画 写作 练琴 音乐 写歌 旅行 公园 海边 露营 烤红薯 烤地瓜 面包 奶茶 火锅 饺子 小狗 骑车 单车 看展 音乐会 书店 电影院 鲜花 下雨 外婆 外公 爷爷 奶奶'.split(' ')
 const broadThemes = new Set('工作 生活 学习 关系 运动 创作 出行 日常 日常生活 情绪 心情 事情 记录 其他 work life mood feelings daily other'.split(' '))
-const commonWords = new Set(('今天 昨天 明天 时候 自己 一个 一下 一点 事情 感觉 觉得 真的 特别 非常 有点 还是 但是 因为 所以 然后 终于 可以 现在 这次 最近 我们 他们 大家 已经 好像 开心 平静 难过 紧张 疲惫 期待 高兴 喜欢 不过 一起 第一次 开始 结束 之后 之前 上午 下午 晚上 早上 打算 准备 希望 其实 这样 那个 这个 还有 有些 知道 看到 听到 让我 也是 起来 出去 一直 一件 可能 好多 ' +
+const commonWords = new Set(('今天 昨天 明天 时候 自己 一个 下班 买到 最后 上次 那一 这段 时候 后来 想到 那时 记得 今天下午 那种 一下 一点 事情 感觉 觉得 真的 特别 非常 有点 还是 但是 因为 所以 然后 终于 可以 现在 这次 最近 我们 他们 大家 已经 好像 开心 平静 难过 紧张 疲惫 期待 高兴 喜欢 不过 一起 第一次 开始 结束 之后 之前 上午 下午 晚上 早上 打算 准备 希望 其实 这样 那个 这个 还有 有些 知道 看到 听到 让我 也是 起来 出去 一直 一件 可能 好多 ' +
   '也不 都不 没有 一点儿 根本 不是 今天晚上 心里 心情 觉得 那么 这么 真的 比较 心中 一点点 一些 一种 到了 一样 因此 的确 只是 给了 做了 又是 虽然 已有 更加 本来 本年度 收到 正在 要去 想去 打了 练了 练习 有了 ' +
   'an and are as at be been but by did do for from got had has have he her here him his how in is it its me my of on or our she so some that the their them then there they this to was we were when which who will with you your felt feel happy sad today yesterday tomorrow practiced practice').split(' '))
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-CN', {granularity: 'word'}) : null

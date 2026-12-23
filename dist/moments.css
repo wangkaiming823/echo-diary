@@ -1,0 +1,148 @@
+/* A little paper print, built from the same drawing on the desk and card. */
+.postage {
+  --tooth: radial-gradient(circle at 50% 50%,transparent 1.34px,black 1.8px);
+  display:block;
+  width:72px;
+  padding:5px;
+  background:#fffef8;
+  -webkit-mask:var(--tooth) -3px -3px / 6px 6px,
+    linear-gradient(black 0 0) center / calc(100% - 6px) calc(100% - 6px) no-repeat;
+  mask:var(--tooth) -3px -3px / 6px 6px,
+    linear-gradient(black 0 0) center / calc(100% - 6px) calc(100% - 6px) no-repeat;
+}
+.postage > svg { display:block; width:100%; height:auto; }
+.today-page {grid-template-columns:minmax(0,1fr);gap:12px;}
+.cloud-scene {height:clamp(132px,20.5vh,175px);}
+.cloud-scene .today-buddy .buddy {--bd-size:min(46vw,clamp(136px,20.5vh,174px));}
+.desk {
+  position:relative;
+  background:#fffef9;
+  border-radius:24px;
+  padding:14px 16px 11px;
+  box-shadow:0 2px 5px #4d43300a,0 8px 24px #51492e07;
+  margin-top:-26px;
+  border:1px solid #eeeadd;
+}
+.opening,.opening-copy>div,#nextOpening,.desk-links button,.week-top strong {
+  display:flex;align-items:center;
+}
+.opening {gap:14px;}
+.opening button {padding:0;background:none;border-radius:6px;text-align:left;}
+#dailyQuestion,.moment-stamp,.album-tile .postage,.stamp-pile,.book-preview>.postage {
+  filter:drop-shadow(0 2px 2px #44332122) drop-shadow(0 0 1px #76684732);
+}
+#dailyQuestion {transform:rotate(-6deg);flex:none;}
+#dailyQuestion .postage {width:66px;}
+.opening-copy {flex:1;min-width:0;}
+.opening-copy>div {justify-content:space-between;min-height:26px;color:#627663;font-size:.78rem;}
+#nextOpening {gap:4px;min-height:34px;margin:-4px 0;font-size:.78rem;}
+#nextOpening svg {width:15px;height:15px;}
+#dailyHeading {display:block;width:100%;color:#2f4237;font-size:1.09rem;font-weight:600;line-height:1.52;text-wrap:balance;overflow-wrap:anywhere;}
+#followControls button {min-height:38px;padding:6px 9px 0;color:#546c57;}
+#oneLine {margin-top:14px;border-top:1px dashed #dfdfcf;padding-top:10px;}
+#oneLine .compose-words {margin:0;font-size:max(16px,1rem);}
+#oneLine .compose-words:focus-visible {outline-color:#899f882b;}
+#oneLine .compose-words::placeholder {color:#707d70;}
+.quick-check {padding:0 4px;}
+#dailyNote {margin:0 0 4px;color:#657161;}
+#dailyNote button {min-height:34px;}
+#moodStrip svg {width:min(10.4vw,39px);}
+.desk-links {display:grid;grid-template-columns:1.34fr 1fr;gap:9px;}
+.desk-links button {justify-content:center;min-height:65px;gap:9px;background:#eeeede;color:#465844;font-size:.91rem;font-weight:600;padding:7px;border-radius:17px;}
+#openAlbum {background:#f1ebdd;color:#534d40;}
+#openAlbum span {text-align:left;}
+#openAlbum small {display:block;font-size:.72rem;font-weight:400;color:#6e6555;}
+.stamp-pile {position:relative;width:48px;height:43px;flex:none;}
+.stamp-pile .postage {position:absolute;width:36px;top:2px;left:1px;transform:rotate(-14deg);padding:3px;}
+.stamp-pile .postage+ .postage {top:5px;left:11px;transform:rotate(8deg);}
+#sealToday svg {flex:none;}
+.week-mail {padding:13px 15px;}
+.week-top {flex-wrap:wrap;gap:4px;}
+.week-top strong {gap:7px;font-size:.93rem;}
+.week-top strong svg {color:#687663;}
+.week-top #weekHint {font-size:.76rem;}
+/* A single optional second line. The first sentence is already saved. */
+.moment-head,.reply-lead,.reply-form,.moment-actions,.album-caption {display:flex;align-items:center;gap:12px;}
+.moment-head {gap:18px;}
+.moment-stamp {padding:0;background:none;border-radius:4px;transform:rotate(-6deg);}
+.moment-stamp .postage {width:84px;}
+.moment-date {display:grid;gap:3px;flex:1;}
+.moment-date time {font-size:1.05rem;font-weight:600;}
+.moment-date span {font-size:.83rem;color:#6c786b;}
+.moment-original {margin:1.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:500 1.24rem/1.75 var(--note-serif);letter-spacing:.03em;}
+.moment-original.fold {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;}
+.moment-letter .rf-attachment {max-height:25vh;object-fit:contain;}
+.moment-full,.moment-letter>button,.note-print,.album-start {padding:6px 0;font-size:.86rem;color:#4b6b55;background:none;font-weight:600;}
+.moment-full {min-height:36px;}
+.moment-letter>button,.note-print {display:block;margin-top:.4rem;}
+.note-print::after {content:'　›';}
+.reply-box,.reply-complete {margin:0 16px;padding:10px 14px 14px;background:#edf2e9;border-radius:18px;color:#344a38;}
+.reply-lead {gap:8px;margin:0 0 9px -6px;}
+.reply-friend .buddy {--bd-size:65px;}
+.reply-lead p {margin:0;font-size:.97rem;line-height:1.6;font-weight:550;}
+.reply-lead div>span {font-size:.82rem;color:#5c6f5d;}
+.reply-form {align-items:flex-end;background:#fffefa;padding:6px;border-radius:15px;gap:4px;}
+.reply-form textarea {min-height:40px;flex:1;min-width:0;border:0;background:none;padding:7px;line-height:1.55;font-size:max(16px,1rem);margin:0;resize:none;overflow:auto;border-radius:9px;}
+.reply-form textarea::placeholder {font-size:.9rem;color:#73806f;}
+.reply-add {background:var(--accent);color:white;min-height:40px;padding:8px 14px;border-radius:12px;flex:none;font-weight:600;font-size:.93rem;}
+.reply-add:disabled {color:#6a786a;background:#eef1e9;opacity:1;}
+.reply-status:not(:empty) {margin-top:6px;font-size:.85rem;}
+.reply-complete {padding-block:14px;font-size:.93rem;text-align:center;}
+.moment-actions {display:grid;grid-template-columns:1fr 1fr;padding:18px 16px;gap:10px;}
+.moment-actions button {font-size:.94rem;min-height:44px;font-weight:600;padding:6px;background:#f3efe3;color:#645944;}
+.moment-actions .moment-print-btn {color:#fff;background:var(--accent);}
+.note-stamp:has(.postage) {padding:0;background:none;gap:2px;}
+.note-stamp:has(.postage)::before {content:none;}
+.note-stamp .postage {width:60px;padding:4px;filter:none;background:#e8e7d8;}
+.book-preview>.postage {width:60px;flex:none;transform:rotate(4deg);margin-left:9px;}
+/* Stamp album */
+.album-title,.album-about {color:#637161;font-size:.88rem;margin:.35rem 0 1rem;}
+.album-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 4px;}
+.album-tile {padding:9px 3px 6px;background:none;color:#455a48;display:grid;justify-items:center;gap:6px;font-size:.77rem;white-space:nowrap;border:1px solid transparent;border-radius:12px;}
+.album-tile[aria-pressed=true] {background:#ebeede;border-color:#c8d4bd;color:#324e37;}
+.album-tile .postage {width:min(100%,72px);min-width:0;}
+.album-tile.waiting:not([aria-pressed=true]) .postage {opacity:.54;filter:grayscale(.48);}
+.album-group {margin-top:1rem;border-top:1px dashed #dbdbd0;padding:10px 0;}
+.album-caption {justify-content:space-between;}
+.album-caption strong {font-size:1.09rem;}
+.album-group p {font-size:.95rem;margin:8px 0;color:#526655;}
+.album-entry {width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:6px;text-align:left;padding:12px;background:#f1efe6;font-size:.95rem;}
+.album-entry time {font-size:.76rem;color:#626d5c;}
+.album-entry span:first-of-type {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.album-about {display:block;font-size:.76rem;margin:4px 0;}
+@media(max-height:730px) {
+  .today-page {gap:10px;margin-top:4px;}
+  .cloud-scene {height:131px;}
+  .cloud-scene .today-buddy .buddy {--bd-size:134px;}
+  .desk {padding-block:10px 8px;}
+  #oneLine {padding-top:8px;margin-top:11px;}
+  .week-mail {padding:10px 12px;}
+}
+@media(max-width:360px) {
+  .desk {padding-inline:12px;}
+  .opening {gap:10px;}
+  #dailyQuestion .postage {width:54px;}
+  .desk-links button {gap:5px;padding:6px 3px;font-size:.86rem;}
+  .stamp-pile {scale:.9;}
+  .reply-box {margin:0 10px;padding:10px;}
+  .moment-head {gap:10px;}
+  .moment-stamp .postage {width:66px;}
+  .album-tile {font-size:.68rem;}
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes post-arrival {
+    from {opacity:0;transform:translateY(-7px) rotate(-12deg);}
+    to {opacity:1;transform:rotate(-6deg);}
+  }
+  .moment-stamp {animation:post-arrival .4s cubic-bezier(.25,.65,.3,1);}
+}
+.reply-options {display:flex;gap:5px;align-items:center;justify-content:space-between;}
+.reply-options:has(.reply-later:not([hidden])) {margin-bottom:-9px;}
+.reply-later {background:none;min-height:36px;color:#4d6650;font-size:.81rem;flex:none;padding:4px 3px;}
+.reply-options .reply-status:not(:empty) {margin:5px 0;}
+.album-memory {margin:10px 0 16px;background:#f2ebda;border-radius:16px;padding:14px 14px 5px;}
+.album-excerpt {width:100%;display:flex;align-items:center;gap:12px;padding:0;background:none;text-align:left;}
+.album-excerpt .postage {width:66px;transform:rotate(-5deg);flex:none;}
+.album-excerpt strong {font-size:.77rem;color:#756343;font-weight:550;}
+.album-excerpt strong+span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:500 1rem/1.6 'Songti SC',serif;overflow-wrap:anywhere;}
+.album-answer {display:block;background:none;margin-left:auto;color:#465b42;font-size:.84rem;font-weight:600;padding:6px 0;min-height:38px;}
