@@ -1,6 +1,6 @@
 import {promisesFor} from './memory.js'
 import {companionMemory,returnNotes,priorNotes,shortQuote,dateLabel,eligible} from './companion-memory.js'
-import {generate,offerAI,fiction,generateTrial} from './companion-ai.js'
+import {generate,offerAI,trialStories,generateTrial} from './companion-ai.js'
 import {mountMemory} from './memory-view.js'
 import {mountLifeReview} from './life-review.js'
 import {carePush} from './care-push.js'
@@ -227,7 +227,7 @@ function openMemories(returnTo) {
   disposers.push(mountMemory(area,{
     index:bookIndex(),enabled:memoryOn(),gentle:prefs().gentle!==false,engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,
     read:r=>fromMemory(r,reopen,'返回小云朵'),write:continueThread,
-    review:()=>openReview(),tryStory:modelMode()!=='off'?openCloudTrial:null,returnTo,
+    review:()=>openReview(),tryStory:modelMode()!=='off'?()=>openCloudTrial():null,returnTo,
     change:(...args)=>update(()=>model.change(...args)),
     link:(...args)=>update(()=>model.connect(...args)),
     configure:async patch=>{
@@ -257,11 +257,11 @@ function openReview(state) {
     reflect:question=>openComposer({inspiration:question}),
     generate:(threads,signal)=>requestAI('review',threads,signal),
     openSettings:s=>openMemories(()=>openReview(s)),
-    tryStory:engine==='off'?null:openCloudTrial,
+    tryStory:engine==='off'?null:()=>openCloudTrial(1),
   }))
 }
 // No fixture is inserted into the account or the journal analytics pipeline.
-function openCloudTrial(){
+function openCloudTrial(storyIndex=0){
   if(!store)return
   if(modelMode()==='off')return openMemories()
   const area=modal('和小云朵聊一件事')
@@ -274,17 +274,25 @@ function openCloudTrial(){
   function show(step){
     release()
     pair.replaceChildren()
-    story.replaceChildren(elem('small','虚构日记 · 不写入你的账号'))
+    const sample=trialStories[storyIndex]
+    const head=elem('div',null,'trial-choices')
+    const swap=button('换个故事',()=>{
+      storyIndex=(storyIndex+1)%trialStories.length
+      show(0)
+      story.querySelector('.trial-choices button').focus({preventScroll:true})
+    })
+    head.append(elem('small','虚构日记 · '+sample.title),swap)
+    story.replaceChildren(head)
     for(const [i,b] of [...steps.children].entries())b.setAttribute('aria-pressed',String(i===step))
-    const entries=step===2?fiction:fiction.slice(0,1)
-    for(const [i,content] of entries.entries())story.append(elem('b',i?'今天':step?'三天前':'今天'),elem('p',content))
+    const entries=step===2?sample.entries:sample.entries.slice(0,1)
+    for(const [i,content] of entries.entries())story.append(elem('b',i?'今天':step?'昨天':'今天'),elem('p',content))
     release=offerAI(pair,{engine:modelMode(),
       label:['听听小云朵怎么回','让小云朵问问进展','请小云朵复盘'][step],
-      notice:'只用上面的虚构日记生成，不读取你的记录。',
-      ask:signal=>generateTrial(step,modelMode(),signal),
+      notice:'只用这段虚构故事，不读取或写入你的日记。',
+      ask:signal=>generateTrial(step,modelMode(),signal,storyIndex),
       onReply:()=>{
         if(step===2)return
-        const next=button(step?'看看后来发生了什么  ›':'时间快进到三天后  ›',()=>show(step+1))
+        const next=button(step?'看看后来发生了什么  ›':'时间快进到明天  ›',()=>show(step+1))
         next.className='trial-next'
         pair.append(next)
       }})

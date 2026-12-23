@@ -97,7 +97,9 @@
 .trial-tabs button{padding:9px 0;background:transparent;font-size:.86rem}
 .trial-tabs [aria-pressed=true]{border-radius:23px;background:#fffefa;box-shadow:0 1px 4px #4a58331a;font-weight:630}
 .trial-letter {padding:17px;background:#fffcf1;border-radius:17px;border:1px solid #efe7d1}
-.trial-letter small {display:block;color:#966931;font-size:.79rem;margin-bottom:14px}
+.trial-choices {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin:-6px 0 8px}
+.trial-choices small {color:#875c24;font-size:.79rem}
+.trial-choices button {min-height:36px;font-size:.8rem;background:none;color:#42644d;padding:6px 2px;font-weight:550}
 .trial-letter b{display:block;color:#79806d;font-size:.8rem;font-weight:550}
 .trial-letter p {margin:4px 0 14px;font:500 1.12rem/1.74 var(--note-serif)}
 .trial-letter p:last-child{margin-bottom:0}

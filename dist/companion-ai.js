@@ -103,13 +103,22 @@ export const fiction=Object.freeze([
   '第一句果然唱错了。小满在台下接住了第二句，我俩都笑了。',
 ])
 
+export const trialStories=Object.freeze([
+  Object.freeze({title:'面试那天',entries:Object.freeze([
+    '明天要去面试。小满陪我把自我介绍练了六遍，最担心的还是会被问到为什么离职。',
+    '面试结束了。最怕的那个问题居然没被问到，出门就看见小满在门口等我。',
+  ])}),
+  Object.freeze({title:'第一次上台',entries:fiction}),
+])
+
 // There is no flag a normal caller can pass to bypass consent. The only
 // no-dialog cloud request is made from immutable, fictional material.
-export function generateTrial(step,engine,signal) {
-  if(![0,1,2].includes(step)) throw error('invalid')
+export function generateTrial(step,engine,signal,storyIndex=0) {
+  if(![0,1,2].includes(step)||!Number.isInteger(storyIndex)||!Object.hasOwn(trialStories,storyIndex))throw error('invalid')
+  const script=trialStories[storyIndex].entries
   const mode=['reply','revisit','review'][step]
-  const entries=[{text:fiction[0],daysAgo:step?3:0,group:1}]
-  if(step===2) entries.push({text:fiction[1],daysAgo:0,group:1})
+  const entries=[{text:script[0],daysAgo:step?1:0,group:1}]
+  if(step===2) entries.push({text:script[1],daysAgo:0,group:1})
   return run({mode,engine,signal,valid:()=>true},entries)
 }
 export function generate({mode,engine,threads,signal,valid=()=>true,saveQuestion=false}) {
