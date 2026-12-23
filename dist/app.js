@@ -1,7 +1,12 @@
-import { promisesFor, pendingStories, lifeInsights, chooseMemory, journalForMemory, memoryCandidates } from './memory.js'
+import {promisesFor} from './memory.js'
+import {companionMemory,returnNotes,priorNotes,shortQuote,dateLabel,eligible} from './companion-memory.js'
+import {generate,offerAI,fiction,generateTrial} from './companion-ai.js'
+import {mountMemory} from './memory-view.js'
+import {mountLifeReview} from './life-review.js'
+import {carePush} from './care-push.js'
 import {createHighlightHistory,extractedFields} from './journal.js'
 import {showToday} from './today.js'
-import {dailyOpening, isMoment, isMoodOnly, motifFor, returnInvitation, postOnThisDay} from './moments.js'
+import {dailyOpening, isMoment, isMoodOnly, motifFor, postOnThisDay} from './moments.js'
 import {postage, mountAlbum, mountReceipt} from './stamps.js'
 import {openMomentPrint} from './moment-print.js'
 import { clubState, updateClub, mountWardrobe } from './club.js'
@@ -76,13 +81,13 @@ function readFollowState(key) {
   return {}
 }
 function finishFollowUp(plan) {
-  const key = 'echo-follow/' + scope()
-  const {recent = []} = readFollowState(key)
-  if (plan.kind==='appointment') promisesFor(localStorage,scope()).change(plan.id,0)
-  if (plan.name) recent.push({name:plan.name, until:Date.now()+7*86400000})
+  const key='echo-follow/'+scope()
+  memories.plans.change(plan.id,0)
+  plannedQuestions.drop(plan.id)
   localStorage.setItem(key, JSON.stringify({
-    date:new Date().toLocaleDateString('sv-SE'), id:plan.id, done:true, recent,
+    date:new Date().toLocaleDateString('sv-SE'), id:plan.id, done:true,
   }))
+  syncCare()
 }
 function prefs() {
   try {
@@ -156,15 +161,150 @@ el('modal').addEventListener('close', () => {
   el('mb').replaceChildren()
   showPending()
 })
+let memories,care,plannedQuestions
+const memoryOn=()=>prefs().memory!==false
+function modelMode(){
+  const mode=prefs().companion
+  if (!memoryOn())return 'off'
+  if(mode==='device')return 'device'
+  return publicWeb&&mode!=='off'?'cloud':'off'
+}
+function bookIndex(now=new Date()){return memories.index(rows,memoryOn(),now)}
+function syncCare() {
+  if(memories&&plannedQuestions)try{
+    if(!memoryOn()||modelMode()==='off')plannedQuestions.clear()
+    else plannedQuestions.clean(bookIndex(),memories.plans.read())
+  }catch{}
+  if(!care || !care.enabled()&&!care.pending())return
+  const current=care
+  const action=!memoryOn()||care.pending()?care.disable():care.sync(bookIndex().reminders)
+  action.catch(()=>{if(current===care)tell('系统提醒暂未同步，联网后会重试。')})
+}
+function memoryChanged(){
+  panel?.refreshIdle?.()
+  syncCare()
+}
+function requestAI(mode,threads,signal,saveQuestion=false) {
+  const account=store,engine=modelMode()
+  const sources=threads.flatMap(t=>t.sources)
+  return generate({mode,engine,threads,signal,saveQuestion,valid(){
+    if(!account||store!==account||engine!==modelMode()||!memoryOn())return false
+    const index=bookIndex()
+    return sources.every(s=>index.byId.get(s.id)?.sources.some(r=>r.id===s.id&&r.content===s.content&&r.time===s.time))
+  }})
+}
+function askAbout(row,root,label,automatic=false){
+  const context=priorNotes(bookIndex(),row)
+  const sources=[...context,row]
+  return offerAI(root,{label,engine:modelMode(),automatic,
+    ask:signal=>requestAI('reply',[{sources}],signal)})
+}
+function continueThread(t,prompt){
+  if(!t)return openComposer()
+  const row=t.sources.at(-1)
+  if(!bookIndex().byId.has(row.id))return openMemories()
+  openComposer({followUp:{id:row.id,kind:'sequel',question:prompt||dateLabel(row.time)+' · '+shortQuote(row.content,75)}})
+}
+function fromMemory(row,back,copy){
+  const source=bookIndex().notes.find(s=>s.id===row.id)
+  if(!source)return back()
+  detail(source)
+  const b=button('‹ '+copy,back)
+  b.className='back-to-letter'
+  el('mb').prepend(b)
+}
+function openMemories(returnTo) {
+  const account=store,model=memories
+  if(!account)return
+  const reopen=()=>{if(account===store) openMemories(returnTo)}
+  const area=modal('小云朵')
+  const update=fn=>{
+    if(account!==store)return
+    fn()
+    memoryChanged()
+    reopen()
+  }
+  disposers.push(mountMemory(area,{
+    index:bookIndex(),enabled:memoryOn(),engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,
+    read:r=>fromMemory(r,reopen,'返回小云朵'),write:continueThread,
+    review:()=>openReview(),tryStory:modelMode()!=='off'?openCloudTrial:null,returnTo,
+    change:(...args)=>update(()=>model.change(...args)),
+    link:(...args)=>update(()=>model.connect(...args)),
+    configure:async patch=>{
+      if(account!==store)return
+      localStorage.setItem(prefKey(),JSON.stringify({...prefs(),...patch}))
+      if(patch.memory===false){
+        try{await care.disable()}catch{tell('已关闭记忆。请联网后确认系统提醒已取消。')}
+      }
+      if (account!==store)return
+      memoryChanged()
+      reopen()
+      const details=el('mb').querySelector('.memory-prefs')
+      if(details)details.open=true
+    },
+  }))
+}
+function openReview(state) {
+  if(!store)return
+  if(!memoryOn())return openMemories()
+  const now=new Date(),engine=modelMode()
+  const area=modal('人生复盘')
+  const index=bookIndex(now)
+  disposers.push(mountLifeReview(area,{
+    index,now,state,aiMode:engine,aiAvailable:engine!=='off',
+    read:(row,s)=>fromMemory(row,()=>openReview(s),'返回人生复盘'),
+    continueStory:(thread,state,prompt)=>continueThread(thread,prompt),
+    reflect:question=>openComposer({inspiration:question}),
+    generate:(threads,signal)=>requestAI('review',threads,signal),
+    openSettings:s=>openMemories(()=>openReview(s)),
+    tryStory:engine==='off'?null:openCloudTrial,
+  }))
+}
+// No fixture is inserted into the account or the journal analytics pipeline.
+function openCloudTrial(){
+  if(!store)return
+  if(modelMode()==='off')return openMemories()
+  const area=modal('和小云朵聊一件事')
+  const wrap=elem('section',null,'cloud-trial')
+  const story=elem('article',null,'trial-letter')
+  const pair=elem('div',null,'trial-ask')
+  let release=()=>{}
+  const steps=elem('div',null,'trial-tabs')
+  const scenario=['刚写完','再问起','看后来']
+  function show(step){
+    release()
+    pair.replaceChildren()
+    story.replaceChildren(elem('small','虚构日记 · 不写入你的账号'))
+    for(const [i,b] of [...steps.children].entries())b.setAttribute('aria-pressed',String(i===step))
+    const entries=step===2?fiction:fiction.slice(0,1)
+    for(const [i,content] of entries.entries())story.append(elem('b',i?'今天':step?'三天前':'今天'),elem('p',content))
+    release=offerAI(pair,{engine:modelMode(),
+      label:['听听小云朵怎么回','让小云朵问问进展','请小云朵复盘'][step],
+      notice:'只用上面的虚构日记生成，不读取你的记录。',
+      ask:signal=>generateTrial(step,modelMode(),signal),
+      onReply:()=>{
+        if(step===2)return
+        const next=button(step?'看看后来发生了什么  ›':'时间快进到三天后  ›',()=>show(step+1))
+        next.className='trial-next'
+        pair.append(next)
+      }})
+  }
+  for(const [i,copy] of scenario.entries())steps.append(button(copy,()=>show(i)))
+  wrap.append(steps,story,pair,button('写自己的故事',()=>openComposer()))
+  area.append(wrap)
+  show(0)
+  disposers.push(()=>release())
+}
+
 const club = () => clubState(localStorage,scope())
 function applyLook() {
   if (store) setCloudLook(club().look.id)
   else setCloudLook('classic')
 }
 function openLetters(period) {
-  const area = modal('小云朵来信')
+  const area = modal('日记回顾')
   mountLetters(area, {
-    rows, memory:prefs().memory !== false, period,
+    rows:memoryOn()?bookIndex().notes:[], memory:memoryOn(), period,
     onDetail(row, currentPeriod) {
       const current = rows.find(r => r.id === row.id && !r.openAt && inJournal(r))
       if (current) detail(current, false, currentPeriod)
@@ -285,7 +425,8 @@ function todayActions(active) {
     const saved=rows.find(row=>row.id===stampId && !row.openAt && isMoodOnly(row) &&
       new Date(row.time).toDateString()===new Date().toDateString())
     return {
-      saved, letters:()=>openLetters(), wardrobe:openWardrobe,
+      saved, letters:()=>openLetters(),
+      review:()=>openReview(),memory:()=>openMemories(),
       album:()=>openAlbum(past), past,
       inspire(next) { return dailyOpening(new Date(), next ? ++offset : offset) },
       writer:(slot,options)=>editor(slot,'add',active,{
@@ -363,8 +504,11 @@ function openAlbum(past) {
   })
 }
 function originButton(row) {
+  if (!memoryOn()||!eligible(row))return
+  const ids=memories.read().hidden
   const sourceId = localStorage.getItem('echo-origin/' + scope() + '/' + row.id)
-  const source = sourceId && rows.find(item => item.id === sourceId && !item.openAt && inJournal(item))
+  if(ids.has(sourceId)||ids.has(row.id))return
+  const source = sourceId && rows.find(item => item.id === sourceId && eligible(item))
   if (source) {
     const previous = new Date(row.time)
     previous.setDate(previous.getDate() - 1)
@@ -382,18 +526,35 @@ function showReceipt(row,added=false) {
   let questionDate
   const area=modal(added?'又多记了一句':'记下来了')
   el('modal').classList.add('receipt-dialog','moment-receipt')
+  const index=bookIndex()
+  const previousNotes=priorNotes(index,row)
   disposers.push(mountReceipt(area,row,{
     added, album:()=>openAlbum(), origin:originButton(row),
     print:()=>printMoment(row),
     read:()=>detail(sourceForEdit(row)),
     bookmark:bookmark(row,favorites.read(),toggleMark),
     media:appendRecordMedia,
-    memory:prefs().memory!==false,
+    memory:index.byId.has(row.id)&&(!added||modelMode()!=='off'),
+    previous:previousNotes.at(-1),
+    readPrior:source=>fromMemory(source,()=>showReceipt(row,added),'返回刚才的日记'),
+    ai:(root)=>askAbout(row,root,added?'听小云朵接着说':'听小云朵回应',true),
     guard:fn=>{beforeDismiss=fn},
+    prepare:modelMode()==='off'?null:async signal=>{
+      const at=memories.plans.read().find(p=>p.id===row.id)?.at
+      if(!at||active!==store)return false
+      const answer=await requestAI('revisit',[{sources:[row]}],signal,true)
+      const valid=()=>!signal.aborted&&active===store&&modelMode()!=='off'&&
+        memories.plans.read().some(p=>p.id===row.id&&p.at===at)&&
+        bookIndex().notes.some(r=>r.id===row.id&&r.content===row.content)
+      if(!valid())return false
+      return plannedQuestions.set(row,at,answer,valid)
+    },
     defer(enabled) {
       if (active!==store || !rows.some(item=>item.id===row.id && isMoment(item))) throw Error('这篇日记已经更新，请重新打开。')
-      promisesFor(localStorage,scope()).change(row.id,enabled?1:0,new Date(),enabled)
-      panel?.refreshIdle?.()
+      memories.plans.change(row.id,enabled?1:0,new Date(),enabled)
+      plannedQuestions.drop(row.id)
+      memories.change('dismissed',[row.id],!enabled)
+      memoryChanged()
     },
     async append(more) {
       const previous=sourceForEdit(row)
@@ -406,7 +567,7 @@ function showReceipt(row,added=false) {
     },
   }))
   const input=area.querySelector('.reply-form textarea')
-  if (input && metrics.choice()===true)
+  if (!added && input && metrics.choice()===true)
     disposers.push(watchQuestion(input,()=>{questionDate=metrics.asked()}))
 }
 function detail(row, receipt=false, letterPeriod, fromAlbum=false, fromSearch) {
@@ -510,8 +671,10 @@ function checkInControl(row) {
   select.onchange=()=>{
     if (select.value==='') return
     try {
-      plans.change(row.id, Number(select.value))
-      panel?.update?.(rows)
+      plans.change(row.id,Number(select.value))
+      plannedQuestions.drop(row.id)
+      memories.change('dismissed',[row.id],select.value==='0')
+      memoryChanged()
     } catch { tell('约定未保存，请检查设备存储空间') }
     render()
   }
@@ -547,8 +710,16 @@ function renderCard(parent, row, onEdit) {
   }
 
   if (!row.openAt) {
-    if (prefs().memory!==false) area.append(checkInControl(row))
-    const later = rows.filter(r => !r.openAt && inJournal(r) &&
+    const usable=memoryOn()&&eligible(row)&&!memories.read().hidden.has(row.id)
+    if (usable) {
+      if (modelMode()!=='off') {
+        const ask=elem('div',null,'memory-reread')
+        area.append(ask)
+        disposers.push(askAbout(row,ask,'和小云朵聊这篇'))
+      }
+      area.append(checkInControl(row))
+    }
+    const later = rows.filter(r => usable && eligible(r) && !memories.read().hidden.has(r.id) &&
       localStorage.getItem('echo-origin/' + scope() + '/' + r.id) === row.id)
     for (const sequel of later) {
       const card = button('', () => detail(sequel))
@@ -640,6 +811,7 @@ async function saveEntry(active, row, previous, persist, display) {
   const saved = await persist({...row, ...metadata})
   if (store !== active) return
   if (!previous) earnCloud()
+  else if(changed)try{plannedQuestions.drop(saved.id)}catch{}
   fetchVersion++
   rows = [saved, ...rows.filter(item => item.id !== saved.id)].sort((a,b) => b.time-a.time)
   syncUI()
@@ -700,11 +872,16 @@ function openDiary(row) {
 function forget(id) {
   try {
     favorites.forget(id)
+    plannedQuestions.drop(id)
     promisesFor(localStorage,scope()).change(id,0)
     localStorage.removeItem('echo-origin/'+scope()+'/'+id)
+    for(const r of rows) if(localStorage.getItem('echo-origin/'+scope()+'/'+r.id)===id)
+      localStorage.removeItem('echo-origin/'+scope()+'/'+r.id)
+    for(const flag of ['hidden','separate','dismissed'])memories.change(flag,[id],false)
   } catch {}
 }
 function syncUI() {
+  syncCare()
   discoverView?.update(rows)
   armTimer()
   const due = dueCapsules(rows)
@@ -765,6 +942,7 @@ async function refresh() {
   syncUI()
 }
 function applySession() {
+  care?.destroy()
   globalThis.echoDevice?.schedule([]).catch(problem)
   announcedDue.clear()
   fetchVersion++
@@ -780,6 +958,9 @@ function applySession() {
       : signedOut
         ? null
         : new DiaryStore(localName, false)
+  memories=store && companionMemory(localStorage,scope())
+  plannedQuestions=store && returnNotes(localStorage,scope())
+  care=store && carePush({enabled:publicWeb,scope:scope()})
   highlightHistory = store && createHighlightHistory(scope(), localStorage)
   favorites = store && favoritesFor(localStorage, scope())
 }
@@ -888,6 +1069,9 @@ async function cloudAuth() {
   }
 }
 async function disconnectPush() {
+  if (care?.enabled()||care?.pending()) {
+    try{await care.disable()}catch{tell('待联网后清除本机的提醒订阅。')}
+  }
   if (!store?.cloud) return
   const registration = await navigator.serviceWorker?.getRegistration()
   const subscription = await registration?.pushManager?.getSubscription()
@@ -920,8 +1104,8 @@ async function notifications(enable) {
   const registration = await navigator.serviceWorker?.getRegistration() || await navigator.serviceWorker?.register('./sw.js')
   if (!enable) {
     const sub = await registration?.pushManager?.getSubscription()
-    if (sub) {
-      if (store.cloud) await api('push', 'DELETE', { endpoint: sub.endpoint })
+    if (sub && store.cloud) {
+      await api('push', 'DELETE', { endpoint: sub.endpoint })
       await sub.unsubscribe()
     }
     return false
@@ -1103,108 +1287,61 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
   }
   if (target==='today') {
     const actions=todayActions(active)
-    let screen, timer, request
+    let screen, timer
     const key = 'echo-follow/' + scope()
     function update(data,force=false) {
       if(force!==true && screen?.editor.isActive()) return
       screen?.destroy()
       screen=null
-      request?.abort()
-      request = null
       clearTimeout(timer)
       const now = new Date()
       updateRewardLabel()
       el('homeDate').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
       const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
-      const enabled = prefs().memory !== false
-      const journal = enabled ? journalForMemory(data) : []
-      const answered = new Set(journal.map(r=>localStorage.getItem('echo-origin/'+scope()+'/'+r.id)).filter(Boolean))
-      const appointments=promisesFor(localStorage,scope())
-      const planned=new Set(appointments.read().map(v=>v.id))
-      const pendingPlans=pendingStories(journal,now,answered)
-      const appointment=enabled && returnInvitation(appointments.due(data,now),pendingPlans)
-      const stories=pendingPlans.filter(item=>!planned.has(item.id))
-      const plan = stories[0]
-      const insights = lifeInsights(journal,now).slice(0,4)
-      let insight = insights[0]
-      const showSources = sources => {
-        const area = modal('以前的记录')
-        for (const source of sources) {
-          const stamp = new Date(source.time).toLocaleDateString('zh-CN')
-          const link = button(stamp + '　' + source.content.slice(0,55), () => {
-            const original=rows.find(r=>r.id===source.id && !r.openAt && inJournal(r))
-            if (original) detail(original)
-          })
-          link.className = 'memory-source'
-          area.append(link)
-        }
-      }
-      const saved = readFollowState(key)
-      const state = saved.date === date || (!saved.date && saved.id === plan?.id) ? saved : {}
-      const recent = (saved.recent || []).filter(item => item.until > +now)
-      const muted = recent.map(item => item.name)
-      const memories = memoryCandidates(journal, now, muted).slice(0, 5)
-      const choices = appointment ? [appointment] : [
-        ...stories.filter(item=>!muted.includes(item.name)),
-        ...memories.filter(item=>!planned.has(item.id) && !answered.has(item.id) && !stories.some(story=>story.name===item.name))
-      ]
-      const pending = !state.done && !(state.until > +now)
-      const current = choices.find(item => item.id === state.id && item.name === state.name)
-      const past=enabled && postOnThisDay(journal,now,{
-        favorites:favorites.read(),
-        skip:new Set([...answered,...planned,...choices.map(v=>v.id),saved.id]),
+      const index=bookIndex(now)
+      const saved=readFollowState(key)
+      const state=saved.date===date?saved:{}
+      const choices=index.choices
+      const selected=state.done||state.until>+now?null:
+        (choices.find(c=>c.id===state.id)||choices[0])
+      const past=postOnThisDay(index.notes,now,{
+        favorites:favorites.read(),skip:new Set([...choices.map(v=>v.id),saved.id,
+          ...index.threads.flatMap(t=>t.sources.slice(0,-1).map(r=>r.id)),
+          ...memories.plans.read().map(p=>p.id)]),
       })
-      let shown
-      const show = selected => {
-        if(screen?.editor.isActive()) return
-        shown = selected
-        screen?.destroy()
-        const followUp = selected && {
-          ...selected,
-          later: () => {
-            localStorage.setItem(key, JSON.stringify({...readFollowState(key), until:Date.now()+3600000}))
-            update(rows)
-            tell('一小时后再来看看，今天内有效')
-          },
-          skip: () => { finishFollowUp(selected); update(rows) },
-          recall: () => {
-            const only=selected.sources.length===1 && rows.find(r=>r.id===selected.id && !r.openAt && inJournal(r))
-            if (only) detail(only)
-            else showSources(selected.sources)
-          },
-        }
-        screen = showToday(root, data, followUp,
-          insight && { ...insight, open:()=>showSources(insight.sources) }, actions(past))
-        privacy?.invite(root.querySelector('.today-page'))
-        showPending()
+      if (selected && state.id!==selected.id) {
+        try{localStorage.setItem(key,JSON.stringify({date,id:selected.id}))}catch{}
       }
-      const display = selected => {
-        if (selected) localStorage.setItem(key,JSON.stringify({date,id:selected.id,name:selected.name,recent}))
-        show(selected)
+      const followUp=selected&&{
+        ...selected,
+        later:()=>{
+          localStorage.setItem(key,JSON.stringify({date,id:selected.id,until:Date.now()+3600000}))
+          update(rows)
+          tell('已推迟一小时')
+        },
+        skip:()=>{
+          memories.change('dismissed',selected.sources.map(s=>s.id))
+          finishFollowUp(selected)
+          update(rows)
+          tell('这件事不会再主动追问，原文保留在日记里。')
+        },
+        recall:()=>{
+          const row=bookIndex().notes.find(r=>r.id===selected.id)
+          if(row)detail(row)
+        },
+        care:root=>offerAI(root,{engine:modelMode(),label:'听小云朵问我',automatic:true,
+          ask:signal=>requestAI('revisit',[{sources:selected.sources}],signal)}),
       }
-      if (!pending || !choices.length) show(null)
-      else if (appointment || current || choices[0].kind === 'pending' || !globalThis.LanguageModel) display(current || choices[0])
-      else {
-        show(null)
-        request = new AbortController()
-        const signal = request.signal
-        const timeout = setTimeout(() => { if (!signal.aborted) { request.abort(); display(choices[0]) } }, 2000)
-        chooseMemory(choices, signal).then(selected => {
-          clearTimeout(timeout)
-          if (!signal.aborted) display(selected === false ? null : selected || choices[0])
-        })
-      }
-      if (insights.length>1 && globalThis.LanguageModel) {
-        request ??= new AbortController()
-        const {signal}=request
-        chooseMemory(insights,signal,true).then(result=>{
-          if (!signal.aborted && result && result!==insight) {
-            insight=result
-            show(shown)
-          }
-        })
-      }
+      const prepared=followUp&&modelMode()!=='off'&&plannedQuestions.has(followUp.id)
+      const ready=prepared?plannedQuestions.due(followUp.sources.at(-1),followUp.at,now):null
+      const current=screen=showToday(root,data,followUp,null,actions(past))
+      ready?.then(value=>{
+        if (value&&screen===current&&active===store&&!current.editor.isActive())
+          current.setCheckIn(value)
+      }).catch(()=>{})
+      privacy?.invite(root.querySelector('.today-page'))
+      showPending()
       const shift = [5,9,16,19,24].find(hour => hour > now.getHours())
       const sceneChange = +new Date(now.getFullYear(),now.getMonth(),now.getDate(),shift)
       const next = Math.min(sceneChange, !state.done && state.until > now ? Math.min(midnight, state.until) : +midnight)
@@ -1220,7 +1357,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
         screen.editor.focus()
         return true
       },
-      destroy() { request?.abort(); clearTimeout(timer); screen?.destroy() },
+      destroy() { clearTimeout(timer); screen?.destroy() },
     }
   } else if (showingExamples) {
     // Keep the tour entirely in memory. Nothing in it reaches the personal
@@ -1263,7 +1400,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       beforeSignOut: disconnectPush,
       onError: problem,
       club, favorites, onCheckIn:openCheckIn,
-      privacy,
+      privacy, onCompanion:()=>openMemories(),
       onExamples:shared.onExamples,
       onCollection:kind=>{
         if (kind==='days') navigate('calendar')
@@ -1323,12 +1460,13 @@ function editor(root,target,active,composerOptions = {}) {
         await saveEntry(active, previous ? {...edited, revision:previous.revision} : edited, previous,
           changes => active.save(changes, !!previous), async saved => {
             if (!record && isMoment(saved)) metrics.write()
-            if (composerOptions.followUp && !saved.openAt && store === active) {
+            if (composerOptions.followUp && !saved.openAt && store === active && memoryOn() && eligible(saved)) {
               const id = composerOptions.followUp.id
               try {
-                localStorage.setItem('echo-origin/' + scope() + '/' + saved.id, id)
+                if (bookIndex().byId.has(id)) memories.connect(saved.id,id)
                 if (composerOptions.followUp.kind === 'sequel') promisesFor(localStorage,scope()).change(id,0)
                 else finishFollowUp(composerOptions.followUp)
+                syncCare()
               } catch { tell('日记已保存，本机未能记住关联') }
               panel?.update?.(rows)
             }
@@ -1402,6 +1540,12 @@ async function initialize() {
   navigate(page)
   await refresh()
   const tab=new URLSearchParams(location.search).get('tab')
+  if(store&&!el('modal').open){
+    if(tab==='review')openReview()
+    if(tab==='cloud')openMemories()
+    if(tab==='story')openCloudTrial()
+    if(tab==='care'&&!bookIndex().choices.length)openMemories()
+  }
   if (store && !el('modal').open && (tab==='search' || (publicWeb && tab==='weekly')))
     openDiscover(tab==='weekly'?'week':'search')
 }

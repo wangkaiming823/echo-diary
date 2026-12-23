@@ -1,3 +1,4 @@
+import {reading,grammarFor,grounded} from './grounding.mjs'
 import {createHash} from 'node:crypto'
 import {createWriteStream} from 'node:fs'
 import {mkdir,rename,rm,stat} from 'node:fs/promises'
@@ -54,38 +55,37 @@ async function load() {
     if(e.message==='integrity') throw e
     throw fail('download')
   }),gpuLayers:0,useMmap:true}).catch(()=>{throw fail('model')})
-  return {LlamaCompletion,model}
+  return {llama,LlamaCompletion,model}
 }
-const instructions={
-  reply:'你是我的朋友。我刚给你看了我的日记。请接着最新的一个细节，用第二人称跟我说一句贴心的话，或问我一个简单、具体的问题。不要假设结果或代我回答。只说一句口语。',
-  revisit:'这是我前几天写的日记。请具体问问我事情的后续。只输出一句中文疑问句，不要假设事情的结果。',
-  review:'请用“你”称呼我，说说从早到晚最让你印象深刻的一处变化。选择同一件事对照当时和后来的具体细节。不加原文没说的结果或情节。最后留一个小问题。两三句话，120字以内。',
-}
-// Call only after validating consent, lengths, mode, daysAgo, and group.
-// Do not expose upstream exceptions or return markup in the API.
+// Create an independent context for each completion. Only the weights are
+// reused. Text is tokenized separately with special tokens turned off.
 export async function infer({entries,mode},signal) {
   if (busy) throw fail('busy')
   busy=true
-  let ctx
   try {
     signal?.throwIfAborted()
-    instance??=load().catch(err=>{instance=undefined; throw err})
-    const {LlamaCompletion,model}=await instance
-    signal?.throwIfAborted()
-    const body=entries.map(({daysAgo,text,group})=>
-      (mode==='review'?'第'+group+'件事，':'')+(daysAgo?daysAgo+'天前':'今天')+'写下：'+text).join('\n')
-    const tokens=[...model.tokenize('<|im_start|>user\n',true),...model.tokenize(body,false),
-      ...model.tokenize('\n'+instructions[mode]+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n',true)]
-    const maxTokens=mode==='review'?172:88
-    if(tokens.length+maxTokens>=2048)throw fail('length')
-    ctx=await model.createContext({contextSize:2048,threads:1,batchSize:128,sequences:1}).catch(()=>{throw fail('context')})
-    const gen=new LlamaCompletion({contextSequence:ctx.getSequence()})
-    const {response,metadata}=await gen.generateCompletionWithMeta(tokens,{
-      signal,disableContextShift:true,maxTokens,temperature:.48,topK:20,topP:.92,repeatPenalty:{penalty:1.07,frequencyPenalty:.06},
-    })
-    if (!['eogToken','stopGenerationTrigger'].includes(metadata.stopReason))throw fail('incomplete')
-    return response.trim()
-  } finally {
-    try{await ctx?.dispose()}finally{busy=false}
-  }
+    instance??=load().catch(err=>{instance=undefined;throw err})
+    const {llama,LlamaCompletion,model}=await instance
+    const ctx=reading({entries,mode})
+    const prefix='<|im_start|>system\n'+ctx.system+'<|im_end|>\n<|im_start|>user\n'
+    const suffix='<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
+    const tokens=[...model.tokenize(prefix,true),...model.tokenize(ctx.prompt,false),...model.tokenize(suffix,true)]
+    if(tokens.length+160>=2048)throw fail('length')
+    for(const narrow of [false,true]){
+      signal?.throwIfAborted()
+      const grammar=await llama.createGrammar({grammar:grammarFor(ctx,narrow)})
+      const context=await model.createContext({contextSize:2048,threads:1,batchSize:128,sequences:1}).catch(()=>{throw fail('context')})
+      try {
+        const gen=new LlamaCompletion({contextSequence:context.getSequence()})
+        const {response,metadata}=await gen.generateCompletionWithMeta(tokens,{
+          signal,disableContextShift:true,maxTokens:158,grammar,temperature:narrow?.86:.55,topK:32,topP:.95,
+          repeatPenalty:{penalty:1.04,frequencyPenalty:.08},
+        })
+        const text=response.trim()
+        const complete=['eogToken','stopGenerationTrigger'].includes(metadata.stopReason)
+        if(complete&&text.endsWith('？')&&(narrow||grounded(text.split('\n').at(-1),ctx)))return text
+      } finally {await context.dispose()}
+    }
+    throw fail('incomplete')
+  } finally {busy=false}
 }

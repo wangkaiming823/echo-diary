@@ -1,0 +1,119 @@
+/* Keep the writing surface quiet. Related memories live in the cloud and
+   each optional response stays with the words it is responding to. */
+.cloud-scene #homeReview,.cloud-scene #cloudHome {
+  display:inline-flex;align-items:center;gap:4px;position:absolute;
+  right:12px;top:11px;padding:6px 10px;border-radius:22px;
+  background:#fffc;color:#314d40;font-size:.78rem;min-height:32px;
+  box-shadow:0 1px 5px #27443306;
+}
+#homeReview svg {width:16px}
+.cloud-scene #cloudHome {right:auto;left:12px;}
+.memory-hero .memory-dress#changeLook {position:static;min-height:34px;align-self:center;margin-left:auto;flex:none;background:#e9eee4;font-size:.82rem}
+#followControls:empty,#cloudFollow:empty,.cloud-offer:empty,.memory-status:empty,.memory-model:empty{display:none}
+#cloudFollow:not(:empty){margin:.65rem 0 0}
+.cloud-offer {font-size:.91rem;text-align:left;overflow-wrap:anywhere;min-width:0}
+.cloud-offer button,.memory-book button,.cloud-trial button,.try-cloud,.prior-open,.cloud-preview button {
+  font:inherit;cursor:pointer;color:#315640;line-height:1.45;
+}
+.cloud-offer .ask-cloud,.life-demo .try-cloud {
+  font-size:.92rem;font-weight:620;min-height:39px;padding:7px 14px;
+  color:#314e39;background:#e1eddd;border-radius:22px;
+}
+.cloud-offer .ask-cloud::after,.life-demo .try-cloud::after{content:'  ›';margin-left:.25em}
+.cloud-offer .ai-stop {padding:6px 8px;color:#58715e;background:none;font-size:.82rem}
+.cloud-offer p.spoken,.reply-lead p.spoken {font-weight:500;font-size:1.01rem;white-space:pre-wrap;line-height:1.78;margin:6px 0}
+.cloud-offer .spoken[aria-busy] {font-size:.91rem;color:#466650;display:inline}
+.cloud-offer [hidden], .reply-lead [hidden], #cloudFollow[hidden]{display:none!important}
+.cloud-offer small:not([hidden]){display:block;font-size:.76rem;color:#5e725f;margin-top:6px;line-height:1.5}
+.memory-reread:not(:empty){margin-top:12px}
+.reply-lead .prior-open {display:block;padding:5px 0;color:#436049;background:none;text-align:start;font-size:.83rem}
+.reply-lead .prior-quote {font-family:var(--note-serif);font-weight:500;overflow-wrap:anywhere}
+.reply-box .receipt-answer .ask-cloud{background:#fffdf5;padding:8px 14px 8px 12px;margin-top:4px}
+.reply-box>.receipt-answer:not(:empty){margin:-3px 0 10px}
+.reply-box.continued{margin-top:10px}
+.reply-lead:has(.prior-quote){align-items:flex-start}
+.receipt-answer .spoken{max-width:100%}
+.cloud-preview[open] {
+  padding:0;overflow:hidden;display:flex;flex-direction:column;
+  width:min(435px,calc(var(--phone-width) - 22px));max-height:min(85dvh,calc(var(--phone-height) * .88))
+}
+.cloud-preview header{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:12px 17px 2px}
+.cloud-preview h2{font-size:1.16rem;margin:0}
+.cloud-preview header button{background:none;font-size:.9rem;padding:9px 0 9px 8px}
+.cloud-preview>p{margin:0 17px .65rem;color:#526355;font-size:.9rem;line-height:1.62}
+.excerpt-list{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 17px 8px}
+.excerpt-list label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.86rem}
+.excerpt-list input[type=checkbox],.memory-field input[type=checkbox] {margin:0;padding:0;width:19px;height:19px;accent-color:#476a54;flex:none}
+.excerpt-list textarea {margin:0;box-sizing:border-box;padding:10px 12px;width:100%;font:inherit;font-size:max(1rem,16px);
+  border-radius:14px;border:1px solid #e5e6d8;line-height:1.57;resize:vertical;color:#334439;background:#fffefa}
+.excerpt-list textarea:disabled {opacity:.57}
+.cloud-preview footer {display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;
+  padding:10px 17px 16px;background:#f2f2e9;border-top:1px solid #e9ebdf}
+.cloud-preview footer span{flex:1;min-width:5em;font-size:.83rem}
+.cloud-preview footer small {flex-basis:100%;font-size:.77rem;line-height:1.55;color:#58675a}
+.cloud-preview .cloud-confirm,.memory-book .memory-start,.cloud-trial>button {
+  background:#48694f;color:#fff;padding:10px 20px;border-radius:22px;font-size:.96rem;min-height:44px;
+}
+.cloud-preview :disabled{cursor:default;opacity:.56}
+.memory-book,.cloud-trial{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:#304339;margin-top:12px;overflow-wrap:anywhere}
+.memory-book button {padding:6px 9px;background:#eaf0e5;font-size:.85rem}
+.memory-book .mem-back,.memory-book .memory-more{background:none;padding:6px 0 8px;text-align:left;color:#47664f}
+.memory-book .memory-more{text-align:center;width:100%;min-height:40px}
+.memory-hero,.memory-review,.memory-field,.memory-tools{display:flex;align-items:center;gap:10px}
+.memory-hero{margin:0 -6px;padding-right:8px}
+.memory-hero .buddy{--bd-size:76px}
+.memory-hero p{font-size:.86rem;color:#536357;line-height:1.55;margin:4px 0}
+.memory-book .memory-review{background:#e6efdf;padding:14px 15px;justify-content:space-between;width:100%;text-align:left;border-radius:17px}
+.memory-review strong{font-size:1rem}
+.memory-review span{font-size:.82rem}
+.memory-book details{font-size:.94rem;padding:0 14px;border:1px solid #eaeadd;border-radius:16px;background:#fffef8}
+.memory-book details[open]{padding-bottom:14px}
+.memory-book summary{display:flex;cursor:pointer;list-style:none;align-items:center;justify-content:space-between;
+  gap:10px;line-height:1.6;padding:12px 0;font-weight:580}
+.memory-book summary::-webkit-details-marker{display:none}
+.memory-book summary::after {content:'›';color:#67806c;flex:none;font:bold 1.18rem/1 sans-serif}
+.memory-book details[open]>summary::after{transform:rotate(90deg)}
+.memory-book small{font-size:.79rem;line-height:1.58;color:#617064;display:block;font-weight:430}
+.memory-field{justify-content:space-between;min-height:44px;margin:4px 0;font-size:.9rem}
+.memory-field select {max-width:65%;min-width:0;font:inherit;padding:7px;border:0;background:#eff3ec;border-radius:11px;color:#425945}
+.memory-field span{flex:1}
+.memory-model {margin:12px 0}
+.memory-model button{margin-bottom:6px}
+.memory-status{margin:8px 0 0;color:#3f614a;font-size:.86rem}
+.memory-list{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.memory-list h3{margin:8px 0 1px;font-size:.94rem;font-weight:600;color:#546455}
+.memory-list summary strong{font:500 1rem/1.65 var(--note-serif);display:block;margin-top:2px}
+.memory-sources{padding:0 0 0 10px;border-left:2px solid #d2e3d0}
+.memory-book .memory-original{display:block;text-align:left;width:100%;background:none;padding:7px 0;color:#55634e;line-height:1.65}
+.memory-tools,.memory-forget {display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.memory-tools button,.memory-forget button{font-size:.81rem;padding:7px 10px;min-height:36px}
+.memory-tools button:last-child,.memory-forget button:first-of-type{background:#f8eee5;color:#835642}
+.memory-story details.memory-fix{padding:0;border:0;margin-top:5px}
+.memory-fix summary{font-size:.83rem;color:#627367;padding:8px 0 1px}
+.memory-fix label{flex-direction:column;align-items:stretch;gap:4px;padding:6px 0}
+.memory-fix select {max-width:100%;width:100%}
+.memory-fix button{width:100%}
+.cloud-trial .trial-tabs {display:grid;grid-template-columns:repeat(3,1fr);padding:4px;background:#eeede5;border-radius:28px}
+.trial-tabs button{padding:9px 0;background:transparent;font-size:.86rem}
+.trial-tabs [aria-pressed=true]{border-radius:23px;background:#fffefa;box-shadow:0 1px 4px #4a58331a;font-weight:630}
+.trial-letter {padding:17px;background:#fffcf1;border-radius:17px;border:1px solid #efe7d1}
+.trial-letter small {display:block;color:#966931;font-size:.79rem;margin-bottom:14px}
+.trial-letter b{display:block;color:#79806d;font-size:.8rem;font-weight:550}
+.trial-letter p {margin:4px 0 14px;font:500 1.12rem/1.74 var(--note-serif)}
+.trial-letter p:last-child{margin-bottom:0}
+.trial-ask{padding:6px 10px}
+.cloud-trial>button{margin-top:9px}
+.life-demo .try-cloud{display:block;margin:14px auto 0}
+.profile-page .profile-cloud {width:100%;padding-inline:16px}
+@media(max-width:360px),(max-height:700px) {
+  .cloud-scene #cloudHome {font-size:.74rem;left:8px}
+  .cloud-scene #homeReview {font-size:.74rem;right:8px;gap:3px}
+  .reply-friend .buddy{--bd-size:52px}
+  .memory-hero .buddy{--bd-size:63px}
+  .cloud-preview>p{font-size:.81rem}
+}
+.cloud-evidence {font-size:.88em;color:#4d6955;font-weight:450}
+.cloud-question {font-weight:630;color:#234635}
+.cloud-trial .trial-next {display:block;margin-top:12px;border-radius:23px;padding:9px 13px;background:#e6efdd;font-weight:600}
+.life-ai-panel .life-write {margin-top:12px;display:block;background:#fffcf5}
+.life-ai-panel small {display:block;color:#48634e;margin-top:8px;font-size:.78rem}

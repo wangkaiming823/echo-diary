@@ -5,7 +5,8 @@ import {pendingStories, lifeInsights} from './memory.js'
 import {mountLetters} from './letters.js'
 import {analyzeMood} from './compose.js'
 import {moods} from './storage.js'
-import {motifFor, momentReply, returnInvitation} from './moments.js'
+import {shortQuote,eligible} from './companion-memory.js'
+import {motifFor} from './moments.js'
 import {postage} from './stamps.js'
 
 const $ = id => document.getElementById(id)
@@ -120,8 +121,7 @@ function daybook(root) {
 function previewTomorrow() {
   const tomorrow = new Date(current.time)
   tomorrow.setDate(tomorrow.getDate()+1)
-  const invitation = returnInvitation({id:current.id,sources:[current],repeat:true},
-    pendingStories(rows,tomorrow))
+  const invitation = {question:shortQuote(current.content,46)}
   $('page-title').textContent = '明天再问我 · 试写'
   const header=make('div',null,'try-invitation')
   header.append(postage(motifFor(current)),make('strong',invitation.question))
@@ -145,7 +145,7 @@ function previewTomorrow() {
     show('pair')
     $('tomorrow-note').scrollIntoView({block:'nearest'})
   }
-  $('source').replaceChildren(make('small','到了 '+date({time:tomorrow})+'，小云朵又捎来昨天的问题。'),header,words,keep)
+  $('source').replaceChildren(make('small','到了 '+date({time:tomorrow})+'，回看昨天的原话。'),header,words,keep)
   $('page').showModal()
   $('page').scrollTop=0
 }
@@ -156,7 +156,7 @@ function postscript(root) {
     root.append(make('div','↓','arrow'),last)
     return
   }
-  const reply=continued ? null : momentReply(current)
+  const reply=continued||!eligible(current)?null:{question:shortQuote(current.content,40)}
   if (!reply) return
   const box=make('section',null,'reply-box')
   const question=make('p',reply.question)
@@ -189,7 +189,7 @@ function postscript(root) {
 const nav = document.querySelectorAll('[data-view]')
 const next = {
   pair:['翻看这 15 天','days'],
-  days:['读小云朵的来信','mail'],
+  days:['翻看日记摘录','mail'],
   mail:['回看前后两天','pair'],
 }
 function show(view) {
