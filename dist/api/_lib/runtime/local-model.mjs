@@ -43,7 +43,10 @@ async function weights() {
   }
 }
 async function load() {
-  const {getLlama,LlamaCompletion}=await import('node-llama-cpp').catch(()=>{throw fail('binding')})
+  const {getLlama,LlamaCompletion}=await import('node-llama-cpp').catch(e=>{
+    if(e.code==='ERR_MODULE_NOT_FOUND') throw fail(e.message?.includes("package 'node-llama-cpp'")?'module':'dependency')
+    throw fail('binding')
+  })
   const llama=await getLlama({gpu:process.platform==='darwin'?'metal':false,build:'never',
     usePrebuiltBinaries:true,skipDownload:true,maxThreads:1,progressLogs:false,logLevel:'disabled'}).catch(()=>{throw fail('native')})
   const model=await llama.loadModel({modelPath:await weights().catch(e=>{

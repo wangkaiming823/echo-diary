@@ -52,7 +52,7 @@ const guard=()=>{
 
 async function infer(payload,signal) {
   if(process.env.VERCEL!=='1')throw Error('setup')
-  const runtime=await import('./_lib/runtime/local-model.mjs').catch(()=>{throw Error('binding')})
+  const runtime=await import('./_lib/runtime/local-model.mjs').catch(()=>{throw Error('loader')})
   return runtime.infer(payload,signal)
 }
 export async function respond(request,{run=infer,check=guard}={}) {
@@ -78,7 +78,7 @@ export async function respond(request,{run=infer,check=guard}={}) {
   } catch (err) {
     const code=err?.message
     if (code==='busy') return reply(429,'busy')
-    return reply(503,['setup','binding','native','disk','download','model','integrity','context','incomplete','length']
+    return reply(503,['setup','loader','binding','dependency','module','native','disk','download','model','integrity','context','incomplete','length']
       .includes(code)?code:'unavailable')
   }
 }
