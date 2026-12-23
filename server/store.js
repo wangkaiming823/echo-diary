@@ -45,6 +45,7 @@ export function openStore(file) {
 
 export const MAX_MEDIA_BYTES = 16 * 1024 * 1024
 const maxTime = 8640000000000000
+const maxClockSkew = 5 * 60 * 1000
 
 function stringField(value, limit) {
   check(
@@ -148,7 +149,11 @@ export function addRecord(db, owner, input, now, restoring = false) {
   const openAt = stamp(input.openAt ?? 0)
   check(restoring || !openAt || openAt > now, '请选择未来的开封时间')
   check(!restoring || openAt <= now, '只能恢复已经解锁的记录')
-  const time = stamp(input.time ?? now)
+  // Keep historical dates intact. A device a few minutes ahead must not put
+  // a new entry in the future or change the server's capsule unlock clock.
+  const requestedTime = stamp(input.time ?? now)
+  check(restoring || requestedTime <= now + maxClockSkew, '记录时间不能晚于现在')
+  const time = restoring ? requestedTime : Math.min(requestedTime, now)
   const mood = moodValue(input.mood ?? 0)
   const body = recordContent(input)
   const result = db

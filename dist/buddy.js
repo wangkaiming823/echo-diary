@@ -1,15 +1,15 @@
-// 陪伴云朵：只做陪伴，不说安慰或评价的话；心情只来自用户手选。
+// 小云朵只呈现当前心情，录音时随音量轻轻起伏。
 // 颜色复制自 reflection.js 的 moods（那份文件不导出这组颜色），顺序与 storage.js 的 moods 一致：
 // 平静、开心、期待、难过、紧张、疲惫。
 const COLORS = ['#aed6d9', '#f5d783', '#b9d6a9', '#b4c2e6', '#c7b5d8', '#d9d1bd']
 const NEUTRAL = '#f6f2e7'
 export const cloudLooks = [
-  { id: 'classic', name: '原味云朵', plus: false },
-  { id: 'sprout', name: '小芽', plus: false },
-  { id: 'night', name: '星星睡帽', plus: true },
-  { id: 'bloom', name: '春日花冠', plus: true },
-  { id: 'cat', name: '橘猫耳朵', plus: false, days: 1 },
-  { id: 'bear', name: '蜂蜜小熊', plus: false, days: 10 },
+  { id: 'classic', name: '原味云朵' },
+  { id: 'sprout', name: '小芽' },
+  { id: 'night', name: '星星睡帽' },
+  { id: 'bloom', name: '春日花冠' },
+  { id: 'cat', name: '橘猫耳朵', days: 1 },
+  { id: 'bear', name: '蜂蜜小熊', days: 10 },
 ]
 
 export function setCloudLook(id) {
@@ -17,7 +17,6 @@ export function setCloudLook(id) {
     cloudLooks.some(look => look.id === id) ? id : 'classic'
 }
 
-// 不使用 SVG id，多个云朵和独立预览可以同时显示。
 function flower(x, y, color) {
   return `<path fill="${color}" d="M${x-3} ${y-3} c0-6 7-6 7 0 c6-2 7 5 2 6 c2 5-4 8-6 3 c-4 5-9 0-6-4 c-5-2-2-8 3-5Z"/>
     <circle cx="${x}" cy="${y}" r="2.6" fill="#ffcb62" stroke-width="1.2"/>`
@@ -86,33 +85,66 @@ const MOUTHS = {
   5: 'M64 84 L76 84',
 }
 const STATES = new Set(['idle', 'listening', 'waiting', 'cancel', 'done', 'saved', 'denied'])
-const SVG = `<svg class="bd-svg" viewBox="0 0 140 124" aria-hidden="true" focusable="false">
-  <ellipse class="bd-shadow" cx="70" cy="116" rx="34" ry="5"/>
+// 同一条轮廓叠底色和柔光，换心情时只需更新底色。渐变仅在本实例内引用。
+const silhouette = 'M42 42C46 29 56 22 70 22S95 30 98 42C115 43 125 61 118 77C119 90 110 99 97 99H44C31 99 22 90 23 77C16 61 26 43 42 42Z'
+let nextBuddy = 0
+const eye = x => `<g class="bd-eye">
+  <ellipse cx="${x}" cy="70" rx="4.2" ry="5.4"/>
+  <circle cx="${x-1.1}" cy="68.2" r="1.35" fill="#fffef7"/>
+  <path d="M${x+.4} 73.5q1.4-.2 1.8-1.6" stroke="#fff" stroke-opacity=".33" stroke-linecap="round" fill="none"/>
+</g>`
+const paw = (side,x) => `<g class="bd-paw bd-paw-${side}">
+  <circle cx="${x}" cy="98" r="7.2"/>
+  <path d="M${x-4.4} 96q1.3-3.3 4.8-3" stroke="#fff" stroke-opacity=".36" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+</g>`
+
+function buddySvg() {
+  const light = 'echo-buddy-light-' + ++nextBuddy
+  return `<svg class="bd-svg" viewBox="0 0 140 124" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="${light}" cx=".4" cy=".3" r=".75">
+      <stop stop-color="#fffdf3" stop-opacity=".46"/>
+      <stop offset=".63" stop-color="#fffdf3" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#746051" stop-opacity=".26"/>
+    </radialGradient>
+    <radialGradient id="${light}-soft">
+      <stop stop-color="#fffdf3" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#fffdf3" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse class="bd-shadow" cx="70" cy="116" rx="32" ry="4.4"/>
   <g class="bd-float"><g class="bd-tilt"><g class="bd-squash">
-    <g class="bd-outline">
-      <circle cx="45" cy="66" r="24"/><circle cx="70" cy="52" r="30"/><circle cx="96" cy="66" r="24"/>
-      <rect x="24" y="62" width="94" height="36" rx="18"/>
+    <path class="bd-body" d="${silhouette}"/>
+    <path d="${silhouette}" fill="url(#${light})" stroke="var(--bd-ink)" stroke-width="2.25" stroke-linejoin="round"/>
+    <g fill="url(#${light}-soft)">
+      <ellipse cx="62" cy="39" rx="18" ry="11" transform="rotate(-24)"/>
+      <ellipse cx="37" cy="58" rx="13" ry="8" transform="rotate(-42)"/>
+      <ellipse cx="104" cy="56" rx="11" ry="7" transform="rotate(38)"/>
     </g>
-    <g class="bd-body">
-      <circle cx="45" cy="66" r="24"/><circle cx="70" cy="52" r="30"/><circle cx="96" cy="66" r="24"/>
-      <rect x="24" y="62" width="94" height="36" rx="18"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M24 67Q29 90 46 91Q69 94 94 91Q111 89 117 67Q120 97 97 98H44Q20 97 24 67Z" fill="#7e6250" opacity=".09"/>
+      <path class="bd-stitch" d="M45 46C52 20 88 20 95 46Q119 49 113 76Q112 94 96 94H45Q28 94 28 76Q21 49 45 46Z" stroke="#6e6559" stroke-dasharray="2.15 3.45" stroke-width="1.15" opacity=".38"/>
     </g>
     ${LOOKS}
-    <g class="bd-eyes">
-      <ellipse class="bd-eye" cx="58" cy="70" rx="4.2" ry="5.6"/>
-      <ellipse class="bd-eye" cx="82" cy="70" rx="4.2" ry="5.6"/>
+    <g class="bd-cheek">
+      <ellipse cx="48" cy="80" rx="6" ry="3.5"/><ellipse cx="92" cy="80" rx="6" ry="3.5"/>
+      <path d="M46 81l1.2-2M49 81l1.2-2M90 81l1.2-2M93 81l1.2-2" stroke="#fff3e4" stroke-width="1.3" stroke-linecap="round"/>
     </g>
-    <ellipse class="bd-cheek" cx="48" cy="80" rx="5.5" ry="3.2"/>
-    <ellipse class="bd-cheek" cx="92" cy="80" rx="5.5" ry="3.2"/>
+    <g class="bd-eyes">
+      ${eye(58)}${eye(82)}
+      <path class="bd-grin" d="M53 71q5-9 10 0m14 0q5-9 10 0"/>
+      <path class="bd-doze" d="M53 70q4 4 9 0m16 0q4 4 9 0"/>
+    </g>
+    <path class="bd-brows" d="M53 62q3 .5 6-2.5m22 0q3 3 6 2.5"/>
     <path class="bd-mouth" d="${MOUTHS.neutral}"/>
     <g class="bd-pen">
       <rect x="101" y="52" width="7" height="27" rx="2"/>
       <path d="M101 79 L104.5 88 L108 79 Z"/>
     </g>
-    <circle class="bd-paw bd-paw-l" cx="50" cy="98" r="7"/>
-    <circle class="bd-paw bd-paw-r" cx="90" cy="98" r="7"/>
+    ${paw('l',50)}${paw('r',90)}
   </g></g></g>
 </svg>`
+}
 
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -122,7 +154,7 @@ export function mountBuddy(container) {
   root.className = 'buddy'
   root.dataset.state = 'idle'
   root.dataset.mood = 'neutral'
-  root.innerHTML = SVG
+  root.innerHTML = buddySvg()
   const bubble = document.createElement('p')
   bubble.className = 'bd-bubble'
   bubble.hidden = true

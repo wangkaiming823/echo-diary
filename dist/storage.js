@@ -161,11 +161,6 @@ const diaryCopy = [
   ["门口多了一把伞", "出门看见鞋柜旁边那把黄伞，才想起是阿陶上次落下的。问她要不要寄过去。她说放你那儿吧，下回来还要用。"],
 ]
 
-const guestBodies = new Set(diaryCopy.map(([,body]) => body))
-export function isGuestExample(row) {
-  return row.account === '访客' && guestBodies.has(row.content)
-}
-
 const letterCopy = new Map([
   [2, ["下次讲改版前拆", "今天那四个字还印在手心上。你下次如果又想把整段讲稿背下来，先告诉我，那天到底有没有人发现你卡了两秒？", "讲完了。这次没写手心。问了小林，他说上次那两秒他在找眼镜，压根没注意。"]],
   [8, ["给第二盘面包", "今天这盘的问题记在这儿：面团分得太大，出炉又太早。下回别急着拍照，先掰一个看看。还有，边上最脆的那个给阿陶留着。"]],
@@ -194,101 +189,58 @@ const sampleCapsules = new Map([
 ])
 const sampleReply = '再读到这一天，还是想把这个瞬间留下来。'
 
-function writeGuestSamples(records, existing, migrating) {
-  const now = Date.now()
-  for (const [i, [mood, title, note, letter]] of guestEntries.entries()) {
+// Samples live in a separate, temporary book. Keep old guest data in place and
+// recognise only unchanged seeded entries so edits, replies and photos survive.
+const legacySamples = new Map()
+guestEntries.forEach(([mood, title, body, letter], i) => {
+  const remember = ([summary, content, reply], capsule) => {
+    legacySamples.set(content, {summary, mood, capsule, reply})
+  }
+  remember(['示例 · '+title, '示例 · '+title+'。'+body], false)
+  remember(['示例 · '+title+'的回信', '示例胶囊 · '+title+'。'+letter, sampleReply], true)
+  remember(diaryCopy[i], false)
+  if (letterCopy.has(i)) remember(letterCopy.get(i), true)
+})
+
+export function isGuestExample(row) {
+  if (row.personal) return false
+  if (row.example === true) return true
+  if (row.account !== '访客' || row.media?.length) return false
+  const match = legacySamples.get(row.content)
+  return !!match && row.summary === match.summary && row.mood === match.mood &&
+    !!row.openAt === match.capsule && [row.response, row.reply].every(value => !value || value === match.reply)
+}
+
+export function sampleLibrary(now = Date.now()) {
+  const rows = []
+  diaryCopy.forEach(([summary, content], i) => {
     const time = sampleTime(i, now)
-    const base = { account: '访客', mood, media: [], seen: false }
-    const label = '示例 · ' + title
-    const content = label + '。' + note
-    const capsuleContent = '示例胶囊 · ' + title + '。' + letter
-    // v1 used random IDs. Only migrate unique, unchanged sample payloads.
-    const original = (body, summary, capsule) => {
-      const matches = existing.filter(r => r.account === '访客' && r.content === body &&
-        r.summary === summary && r.mood === mood && !r.media?.length && !!r.openAt === capsule)
-      return matches.length === 1 ? matches[0] : undefined
-    }
-    const diary = original(content, label, false)
-    if (diary) records.put({ ...diary, time })
-    else if (!migrating) records.add({ ...base, id: crypto.randomUUID(), time, summary: label, content, openAt: null })
-
-    const summary = label + '的回信'
-    const previous = original(capsuleContent, summary, true)
-    if (migrating && !previous) continue
-    if (previous && (previous.seen !== (i % 5 === 0) || (previous.reply || '') !==
-        (i % 5 === 0 ? sampleReply : '') || previous.response && previous.response !== previous.reply)) continue
+    const base = { example: true, time, mood: guestEntries[i][0], media: [] }
+    rows.push({ ...base, id:'demo-note-'+i, summary, content, openAt:0, seen:false })
+    if (!sampleCapsules.has(i)) return
+    const [subject, body, reply] = letterCopy.get(i)
     const state = sampleCapsules.get(i)
-    if (!state) {
-      if (previous) records.delete(previous.id)
-      continue
-    }
-    const seen = state === 'opened'
-    const openAt = state === 'sealed' ? now + (1 + i % 14) * 86400000 : Math.min(time + 60000, now)
-    records.put({ ...base, id: previous?.id || crypto.randomUUID(), time, summary,
-      content: capsuleContent, openAt, seen, reply: seen ? sampleReply : '' })
-  }
+    rows.push({ ...base, id:'demo-letter-'+i, summary:subject, content:body,
+      openAt:state==='sealed' ? now+86400000 : Math.min(time+60000, now),
+      seen:state==='opened', reply:reply || '' })
+  })
+  return rows.sort((a,b)=>b.time-a.time)
 }
 
-// Keep IDs, dates, open state and personal edits when updating older guest libraries.
-function updateGuestCopy(records, rows) {
-  for (const [i, [mood, title, note, letter]] of guestEntries.entries()) {
-    const [summary, content] = diaryCopy[i]
-    const oldTitle = '示例 · ' + title
-    const replacements = [[oldTitle, oldTitle + '。' + note, summary, content]]
-    if (letterCopy.has(i)) {
-      const [subject, body, reply] = letterCopy.get(i)
-      replacements.push([oldTitle + '的回信', '示例胶囊 · ' + title + '。' + letter, subject, body, reply])
-    }
-    for (const [oldSummary, oldContent, summary, content, reply] of replacements) {
-      const matches = rows.filter(r => r.account === '访客' && r.summary === oldSummary &&
-        r.content === oldContent && r.mood === mood && !r.media?.length)
-      if (matches.length !== 1) continue
-      const row = { ...matches[0], summary, content }
-      delete row.fields
-      delete row.themes
-      if (reply && (row.response ?? row.reply) === sampleReply) row.reply = row.response = reply
-      records.put(row)
-    }
-  }
+const conflict = '别处已修改这条记录，请重新打开后再试。'
+function sameRevision(a,b) {
+  return (a.revision ?? 0) === (b.revision ?? 0)
 }
 
-let guestSetup
-function prepareGuestSamples() {
-  if (!guestSetup) guestSetup = transaction('readwrite', records => {
-    const marker = 'guest-three-month-samples-v4'
-    const check = records.getKey(marker)
-    check.onsuccess = () => {
-      if (check.result !== undefined) return
-      const all = records.getAll()
-      all.onsuccess = () => {
-        const rows = all.result
-        if (rows.some(r => r.id === 'guest-three-month-samples-v3')) {
-          updateGuestCopy(records, rows)
-          records.add({ id: marker })
-          return
-        }
-        if (rows.some(r => r.id === 'guest-three-month-samples-v2')) {
-          const now = Date.now()
-          for (const i of [8, 23]) {
-            const [mood, title, , letter] = guestEntries[i]
-            const matches = rows.filter(r => r.account === '访客' && r.mood === mood &&
-              r.summary === '示例 · ' + title + '的回信' && r.content === '示例胶囊 · ' + title + '。' + letter &&
-              r.openAt > now && !r.seen && !r.reply && !r.response && !r.media?.length)
-            if (matches.length === 1) records.put({ ...matches[0], openAt: now })
-          }
-        } else {
-          const migrating = rows.some(r => r.id === 'guest-month-samples-v1')
-          writeGuestSamples(records, migrating ? rows : [], migrating)
-        }
-        const seeded = records.getAll()
-        seeded.onsuccess = () => {
-          updateGuestCopy(records, seeded.result)
-          records.add({ id: marker })
-        }
-      }
-    }
-  }).catch(error => { guestSetup = undefined; throw error })
-  return guestSetup
+export function backupSelection(records) {
+  let excludedLocked = 0, excludedUnseen = 0
+  const included = records.filter(row => {
+    if (isGuestExample(row)) return false
+    if (!openRecord(row)) { excludedLocked++; return false }
+    if (row.openAt && !row.seen) { excludedUnseen++; return false }
+    return true
+  })
+  return { included, excludedLocked, excludedUnseen }
 }
 
 export class DiaryStore {
@@ -297,11 +249,10 @@ export class DiaryStore {
     this.cloud = cloud
   }
   async list() {
-    if (!this.cloud && this.name === '访客' && !globalThis.document?.querySelector?.('meta[name=echo-offline]')) await prepareGuestSamples()
     const records = this.cloud
       ? (await api('records')).records.map(unpack)
       : (await transaction('readonly', (store) => store.getAll())).filter(
-          (row) => row.account === this.name,
+          (row) => row.account === this.name && !isGuestExample(row),
         )
     return records.sort((a, b) => b.time - a.time)
   }
@@ -315,8 +266,13 @@ export class DiaryStore {
       )
     }
     if (existing) return this.patch(row, { ...row, account: this.name })
-    const local = checkedLocalRow({ ...row, account: this.name })
-    await transaction('readwrite', (store) => store.put(local))
+    const local = checkedLocalRow({ ...row, account: this.name, personal:true, revision:1 })
+    try {
+      await transaction('readwrite', (store) => store.add(local))
+    } catch (error) {
+      if (error.name === 'ConstraintError') throw Error('这份草稿已经保存过，请先到回声查看。')
+      throw error
+    }
     return local
   }
   async patch(row, fields) {
@@ -329,10 +285,14 @@ export class DiaryStore {
           })
         ).record,
       )
-    const updated = await this.updateLocal(row.id, (current) => checkedLocalRow({
-      ...mergeRecordPatch(current, fields),
-      reply: fields.response ?? fields.reply ?? current.reply,
-    }))
+    const updated = await this.updateLocal(row.id, current => {
+      if (!sameRevision(row, current)) throw Error(conflict)
+      return checkedLocalRow({
+        ...mergeRecordPatch(current, fields),
+        account:this.name, id:current.id, personal:true, revision:(current.revision ?? 0)+1,
+        reply: fields.response ?? fields.reply ?? current.reply,
+      })
+    })
     if (!updated) throw Error('这条记录暂时无法修改。')
     return updated
   }
@@ -388,46 +348,69 @@ export class DiaryStore {
     return null
   }
   async remove(row) {
-    if (this.cloud)
-      await api('records/' + row.id, 'DELETE', { revision: row.revision })
-    else await transaction('readwrite', (store) => store.delete(row.id))
+    if (this.cloud) return api('records/' + row.id, 'DELETE', { revision: row.revision })
+    let removed = false
+    await transaction('readwrite', store => {
+      const read = store.get(row.id)
+      read.onsuccess = () => {
+        const current = read.result
+        if (current?.account !== this.name || !sameRevision(row, current) || isGuestExample(current)) return
+        store.delete(row.id)
+        removed = true
+      }
+    })
+    if (!removed) throw Error(conflict)
   }
   async backup() {
     if (this.cloud) return api('backup')
-    const records = await this.list()
-    return {
-      version: 1,
-      records: await Promise.all(records.filter(openRecord).map(pack)),
-      excludedLocked: records.filter((r) => !openRecord(r)).length,
-    }
+    const { included, excludedLocked, excludedUnseen } = backupSelection(await this.list())
+    const records = await Promise.all(included.map(async row => {
+      const { account, personal, revision, sourceId, ...record } = await pack(row)
+      return { ...record, id: sourceId || row.id }
+    }))
+    return {version:1, records, excludedLocked, excludedUnseen}
   }
   async restore(data) {
     if (!data || data.version !== 1 || !Array.isArray(data.records))
       throw Error('请选择回声导出的备份')
     if (this.cloud) return api('restore', 'POST', data)
-    const known = new Set(await transaction('readonly', (s) => s.getAllKeys()))
+    const existing = await transaction('readonly', (s) => s.getAll())
+    const taken = new Set(existing.map(row => row.id))
+    const known = new Set(existing.filter(row => row.account === this.name)
+      .flatMap(row => [row.id, row.sourceId]).filter(Boolean))
     const additions = []
     for (const row of data.records) {
       if (
         typeof row?.id !== 'string' ||
         !/^[\w-]{1,80}$/.test(row.id) ||
-        !Number.isFinite(row.time) ||
+        !Number.isSafeInteger(row.time) || Math.abs(row.time) > 8640000000000000 ||
+        (row.openAt != null && (!Number.isSafeInteger(row.openAt) || row.openAt < 0 || row.openAt > 8640000000000000)) ||
         !Number.isInteger(row.mood) ||
         !moods[row.mood] ||
         typeof row.content !== 'string' ||
+        ['summary', 'response', 'reply'].some(field => row[field] != null && typeof row[field] !== 'string') ||
         !Array.isArray(row.media) ||
         row.media.some(
           (f) =>
             typeof f?.data !== 'string' ||
+            typeof f.type !== 'string' ||
+            (f.name != null && typeof f.name !== 'string') ||
             !/^(image|audio|video)\//.test(f.type),
         )
       )
         throw Error('备份中的记录格式有误')
-      if (known.has(row.id)) continue
+      if (known.has(row.id) || isGuestExample(row)) continue
       known.add(row.id)
       const restored = checkedLocalRow(unpack(row))
       delete restored.locked
-      additions.push({ ...restored, account: this.name })
+      delete restored.favorite
+      delete restored.example
+      // IDs are globally unique in the device DB. A copy in another local
+      // account must never block import or overwrite the original.
+      const id = taken.has(row.id) ? crypto.randomUUID() : row.id
+      taken.add(id)
+      additions.push({ ...restored, id, sourceId:row.id, personal:true, revision:1,
+        seen:row.seen === true, account:this.name })
     }
     await transaction('readwrite', (s) => {
       for (const row of additions) s.add(row)

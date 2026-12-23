@@ -1,16 +1,16 @@
 .lt-box {
   --lt-ink: #3e554a;
-  margin: 10px -4px 0;
+  margin: 10px 0 0;
 }
 .lt-tabs {
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   background: #ebece4;
   border-radius: 24px;
   padding: 3px;
 }
 .lt-tabs button {
-  min-height: 38px;
+  min-height: 40px;
   background: transparent;
   color: #5d675f;
   font-size: .87rem;
@@ -32,15 +32,19 @@
   gap: 4px;
 }
 .lt-range {
-  min-height: 48px;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  text-align: center;
+  min-height: 50px;
+  font-size: .84rem;
   font-variant-numeric: tabular-nums;
 }
+.lt-range span { text-wrap: balance; word-break: keep-all }
 .lt-range button {
   font-size: 1.5rem;
   line-height: 1;
-  height: 40px;
-  width: 40px;
+  height: 42px;
+  width: 42px;
   background: transparent;
   padding: 0;
 }
@@ -54,8 +58,8 @@
   border: 1px solid #e9e0ce;
   box-shadow: 0 4px 10px #32241208;
   font-family: 'Songti SC','Noto Serif CJK SC',serif;
-  padding: 20px 18px 15px;
-  line-height: 1.85;
+  padding: 17px 16px 12px;
+  line-height: 1.75;
   font-size: .98rem;
 }
 .lt-heading {
@@ -69,7 +73,7 @@
   letter-spacing: .12em;
   color: var(--lt-ink);
 }
-.lt-paper p { margin: .72em 0 0 }
+.lt-paper p { margin: .58em 0 0; text-wrap: pretty }
 .lt-paper blockquote {
   margin: .65em 0;
   padding: .3em 0 .3em .85em;
@@ -79,7 +83,7 @@
 }
 .lt-paper footer {
   text-align: right;
-  margin-top: .55em;
+  margin-top: .42em;
   letter-spacing: .15em;
   color: var(--lt-ink);
 }
@@ -101,11 +105,31 @@
 .lt-stamp[data-mood="3"] { background: #c1d0eb }
 .lt-stamp[data-mood="4"] { background: #dfcaea }
 .lt-stamp[data-mood="5"] { background: #ddd4bf }
-.lt-sources { margin-top: 12px }
+.lt-sources { margin-top: 9px }
 .lt-sources small { font-size: inherit; margin-right: auto }
 .lt-sources button {
   min-height: 40px;
   background: #edf0e8;
   color: var(--lt-ink);
-  padding: 5px 10px;
+  padding: 5px 9px;
+}
+.lt-reply {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  background: #496655;
+  color: #fff;
+  font-size: .95rem;
+  font-weight: 600;
+}
+.lt-box button:focus-visible {
+  outline: 2px solid var(--lt-ink);
+  outline-offset: 1px;
+}
+@media (max-width: 355px), (max-height: 700px) {
+  .lt-paper { padding: 14px 13px 10px; }
+  .lt-stamp { width: 46px; }
+  .lt-range { min-height: 44px; }
+  .lt-sources { margin-top: 6px; }
 }

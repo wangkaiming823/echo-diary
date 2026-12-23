@@ -6,6 +6,7 @@ const MB = 1024 * 1024;
 const ACCOUNT_BYTES = 8 * MB;
 const RECORD_MEDIA_BYTES = 4 * MB;
 const MAX_ROWS = 4000;
+const MAX_CLOCK_SKEW = 5 * 60 * 1000;
 const safeID = /^[A-Za-z0-9_-]{1,80}$/;
 const allowedMedia = /^(image|audio|video)\/[\w.+-]+(?:;[^\r\n]*)?$/i;
 const encoder = new TextEncoder();
@@ -87,7 +88,11 @@ function createRecord(input, now, restoring) {
   requireValue(typeof id==='string' && safeID.test(id),'记录编号无效');
   const openAt = timestamp(input.openAt ?? 0);
   requireValue(restoring ? openAt<=now : !openAt || openAt>now,restoring?'只可恢复已到期记录':'请选择未来的开封时间');
-  return {id,time:timestamp(input.time ?? now),openAt,revision:1,seen:restoring && !!input.seen,...checkedBody(input)};
+  // Match the server's creation rules without altering dates in old backups.
+  const requestedTime = timestamp(input.time ?? now);
+  requireValue(restoring || requestedTime<=now+MAX_CLOCK_SKEW,'记录时间不能晚于现在');
+  const time = restoring ? requestedTime : Math.min(requestedTime,now);
+  return {id,time,openAt,revision:1,seen:restoring && !!input.seen,...checkedBody(input)};
 }
 function forClient(row,now) {
   if (row.openAt<=now) return {...row,locked:false};
@@ -164,7 +169,8 @@ async function route(request, env, provider) {
     const records=rows.map(row=>forClient(row,now)).sort((a,b)=>b.time-a.time);
     if (pathname==='/api/records') return {records,now};
     const unlocked=records.filter(row=>!row.locked);
-    return {version:1,records:unlocked,excludedLocked:records.length-unlocked.length};
+    const visible=unlocked.filter(row=>!row.openAt || row.seen);
+    return {version:1,records:visible,excludedLocked:records.length-unlocked.length,excludedUnseen:unlocked.length-visible.length};
   }
   if (pathname==='/api/records' && method==='POST') {
     const row=createRecord(await inputJSON(request),now,false);

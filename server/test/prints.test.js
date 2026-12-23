@@ -2,15 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { canExportTheme, shareCardRows } from '../../dist/reflection.js'
 
-test('original share themes stay free, premium export requires an active entitlement', () => {
-  for (const id of ['paper', 'berry', 'dusk']) assert.equal(canExportTheme(id, false), true)
-  for (const id of ['stars', 'sakura']) {
-    assert.equal(canExportTheme(id), false)
-    assert.equal(canExportTheme(id, 'false'), false)
-    assert.equal(canExportTheme(id, true), true)
-  }
-  assert.equal(canExportTheme('unknown', true), false)
-  assert.equal(canExportTheme('constructor', true), false)
+test('all five share themes export immediately without an entitlement', () => {
+  for (const id of ['paper', 'berry', 'dusk', 'stars', 'sakura']) assert.equal(canExportTheme(id), true)
+  assert.equal(canExportTheme('unknown'), false)
+  assert.equal(canExportTheme('constructor'), false)
 })
 
 test('share cards use local inclusive dates, never sealed or unread capsule text', () => {

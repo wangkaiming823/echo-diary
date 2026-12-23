@@ -1,7 +1,7 @@
 /* 陪伴云朵。只对 transform / opacity 做动画；颜色用 fill 过渡。 */
 .buddy {
   --bd-size: 132px;
-  --bd-ink: #4a5a4c;
+  --bd-ink: #475449;
   position: relative;
   display: grid;
   justify-items: center;
@@ -24,15 +24,13 @@
   transform-box: fill-box;
   transform-origin: center;
 }
-.bd-outline {
-  fill: var(--bd-ink);
-  stroke: var(--bd-ink);
-  stroke-width: 5;
-}
 .bd-body,
 .bd-paw {
   fill: var(--bd-fill);
   transition: fill 0.35s ease;
+}
+.note-cloud .bd-stitch {
+  display: none;
 }
 /* 预览区域独立于当前账号的装扮。 */
 [data-look-preview] {
@@ -73,18 +71,18 @@
   margin-bottom: 10px;
 }
 .bd-paw {
-  fill: color-mix(in srgb, var(--bd-fill) 82%, var(--bd-ink));
   stroke: var(--bd-ink);
-  stroke-width: 2.5;
+  stroke-width: 2.25;
+  fill: color-mix(in srgb, var(--bd-fill) 92%, #e3b680);
 }
 .bd-eye {
-  fill: var(--bd-ink);
+  fill: #43483f;
 }
 .bd-cheek {
-  fill: #ef9f96;
-  opacity: 0.45;
+  fill: #f49885;
+  opacity: .72;
 }
-.bd-mouth {
+.bd-mouth, .bd-grin, .bd-doze, .bd-brows {
   fill: none;
   stroke: var(--bd-ink);
   stroke-width: 3;
@@ -162,8 +160,21 @@
 }
 
 /* 心情：只改表情和颜色 */
-.buddy[data-mood='1'] .bd-eye {
-  transform: scaleY(0.75);
+.bd-grin, .bd-doze, .bd-brows {
+  display: none;
+}
+.bd-brows {
+  stroke-width: 2.15;
+}
+.buddy[data-mood='3'] .bd-brows,
+.buddy[data-mood='4'] .bd-brows,
+.buddy[data-mood='1'] .bd-grin,
+.buddy[data-mood='5'] .bd-doze {
+  display: inline;
+}
+.buddy[data-mood='1'] .bd-eye,
+.buddy[data-mood='5'] .bd-eye {
+  display: none;
 }
 .buddy[data-mood='2'] .bd-eye {
   transform: scale(1.12);
@@ -174,18 +185,22 @@
 .buddy[data-mood='4'] .bd-eye {
   transform: scale(0.8);
 }
-.buddy[data-mood='5'] .bd-eye {
-  transform: translateY(2px) scaleY(0.35);
+.buddy[data-mood='4'] .bd-brows {
+  transform: translateY(1.5px);
 }
 .buddy[data-mood='neutral'] .bd-cheek,
 .buddy[data-mood='5'] .bd-cheek {
-  opacity: 0.25;
+  opacity: .5;
 }
 
 /* listening：眼睛睁大，身体跟音量起伏 */
 .buddy[data-state='listening'] .bd-eye,
 .buddy[data-state='waiting'] .bd-eye {
+  display: inline;
   transform: scale(1.25);
+}
+.buddy:is([data-state='listening'],[data-state='waiting']) :is(.bd-grin,.bd-doze) {
+  display: none;
 }
 .buddy[data-state='listening'] .bd-squash,
 .buddy[data-state='waiting'] .bd-squash {

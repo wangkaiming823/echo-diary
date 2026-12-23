@@ -92,7 +92,9 @@ test('a sealed entry is inaccessible on both devices until the server unlocks it
   const list = await call('records', 'GET', undefined, second)
   assert.deepEqual(list.body.records, [created.body.record])
   const backup = await call('backup', 'GET', undefined, a)
-  assert.deepEqual(backup.body, { version: 1, records: [], excludedLocked: 1 })
+  assert.deepEqual(backup.body, {
+    version: 1, records: [], excludedLocked: 1, excludedUnseen: 0,
+  })
   assert.equal(
     (await call('records/example', 'PATCH', { openAt: 0 }, second)).status,
     423,
@@ -105,6 +107,11 @@ test('a sealed entry is inaccessible on both devices until the server unlocks it
   assert.equal(opened.content, secret.content)
   assert.equal(opened.media[0].data, secret.media[0].data)
   assert.equal(opened.locked, false)
+  // Reaching the deadline, viewing a metadata listing or reading the API
+  // response must not put the private contents in the exported file.
+  assert.deepEqual((await call('backup', 'GET', undefined, a)).body, {
+    version: 1, records: [], excludedLocked: 0, excludedUnseen: 1,
+  })
   assert.equal(
     (
       await call(
@@ -116,6 +123,13 @@ test('a sealed entry is inaccessible on both devices until the server unlocks it
     ).status,
     200,
   )
+  const afterOpen = (await call('backup', 'GET', undefined, a)).body
+  assert.equal(afterOpen.excludedLocked, 0)
+  assert.equal(afterOpen.excludedUnseen, 0)
+  assert.equal(afterOpen.records.length, 1)
+  assert.equal(afterOpen.records[0].content, secret.content)
+  assert.equal(afterOpen.records[0].response, 'after opening')
+  assert.equal(afterOpen.records[0].media[0].data, secret.media[0].data)
   assert.equal(
     (
       await call(
@@ -134,6 +148,31 @@ test('a sealed entry is inaccessible on both devices until the server unlocks it
   assert.equal((await call('logout', 'POST', {}, second)).status, 200)
   assert.equal((await call('records', 'GET', undefined, second)).status, 401)
   assert.equal((await call('records', 'GET', undefined, a)).status, 200)
+})
+
+test('backdating preserves diary dates without advancing capsule access or rejecting legacy backups', async (t) => {
+  const { call, account, now, advance } = await setup(t)
+  const owner = await account('dates')
+  const save = (id, time, openAt = 0) =>
+    call('records', 'POST', { id, content: id, time, openAt }, owner)
+  const old = Date.UTC(2024, 1, 29, 9, 30)
+  assert.equal((await save('leap', old)).body.record.time, old)
+  assert.equal((await save('epoch', 0)).body.record.time, 0)
+  assert.equal((await save('bad', -1)).status, 400)
+  assert.equal((await save('drift', now + 300000)).body.record.time, now)
+  assert.equal((await save('future', now + 300001)).status, 400)
+  assert.equal((await save('stale', old, old + 1)).status, 400)
+  assert.equal((await save('unread', old, now + 1000)).body.record.locked, true)
+  assert.equal((await save('locked', old, now + 2000)).body.record.locked, true)
+  advance(1000)
+  const mixed = (await call('backup', 'GET', undefined, owner)).body
+  assert.deepEqual(mixed.records.map(row => row.id), ['drift', 'leap', 'epoch'])
+  assert.equal(mixed.excludedLocked, 1)
+  assert.equal(mixed.excludedUnseen, 1)
+  const legacy = {id:'legacy', content:'from an old device', time:now + 86400000}
+  const restored = await call('restore', 'POST', {version:1, records:[legacy]}, owner)
+  assert.equal(restored.body.added, 1)
+  assert.equal((await call('records/legacy', 'GET', undefined, owner)).body.record.time, legacy.time)
 })
 
 test('backup roundtrip preserves media and restore is atomic across validation errors', async (t) => {

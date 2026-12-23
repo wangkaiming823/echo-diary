@@ -99,6 +99,15 @@ export function normalizeTitle(content, value) {
 
 export function localTitle(content) {
   const first = content.trim().split(/[。！？!?；;\n]/u).find(part => part.trim()) || content.trim()
+  // Prefer one complete thought over a fragment of the next clause. Keep the
+  // original wording, including negation. Do not turn feelings into events.
+  if ([...first.trim()].length > 15) {
+    const parts = first.split(/[，,]/u).map(s => s.trim())
+    const candidates = parts.filter(part => [...part].length >= 4 && normalizeTitle(first, part))
+    const event = candidates.find(part => !feelingClause(part, true)
+      && !/^(?:但|却|也|虽然|不过|因为|所以|然后|其实|今天$)/u.test(part))
+    if (event || candidates.length) return event || candidates[0]
+  }
   return [...first.trim()].slice(0, 15).join('')
 }
 
