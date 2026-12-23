@@ -18,12 +18,18 @@
     <link rel="stylesheet" href="./collection.css" />
     <link rel="stylesheet" href="./moment-print.css" />
     <link rel="stylesheet" href="./moments.css" />
+    <link rel="stylesheet" href="./lookup.css" />
+    <link rel="stylesheet" href="./discover.css" />
   </head>
   <body>
     <div class="phone-frame">
       <main>
         <header class="app-head">
           <h1 id="title">今天</h1><span id="homeDate" hidden></span><button type="button" id="checkIn" hidden>签到</button>
+          <div class="find-tools" hidden>
+            <button id="weekShortcut" type="button" aria-label="本周热点" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6.5-7 4 4L21 6m-6 0h6v6"/></svg>热点</button>
+            <button id="discover" type="button" aria-label="搜索日记"><span class="lens" aria-hidden="true"></span></button>
+          </div>
         </header>
         <div id="view"><p>正在打开日记…</p></div>
       </main>

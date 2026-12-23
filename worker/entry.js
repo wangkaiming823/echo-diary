@@ -1,9 +1,11 @@
+import {handlePulseRelay} from '../analytics/relay.mjs';
 import {handleApi} from './api.js';
 import {assets} from './generated-assets.js';
 
 export default {
   async fetch(request,env) {
     const path = new URL(request.url).pathname;
+    if (path==='/api/diary-pulse') return handlePulseRelay(request,env);
     if (path.startsWith('/api/')) return handleApi(request,env);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
     const key = path==='/' ? '/index.html' : path;

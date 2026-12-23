@@ -512,7 +512,9 @@ export function mountProfile(root, options) {
   renderStamps()
   const examples = button('看看示例日记',options.onExamples)
   examples.className = 'book-examples'
-  area.append(identity,rewards,shareArea,settings,storage,accounts,examples)
+  area.append(identity,rewards,shareArea,settings,storage)
+  if (options.privacy) area.append(options.privacy.control())
+  area.append(accounts,examples)
 
   return {
     update(rows) {

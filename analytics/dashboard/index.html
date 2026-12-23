@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf6">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>写作与回访 · 回声日记</title>
+  <link rel="stylesheet" href="./pulse.css">
+  <script type="module" src="./pulse.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 44 44" width="40" height="40">
+          <rect x="1" y="1" width="42" height="42" rx="14" fill="#37634f"/>
+          <path d="M14.7 31a7 7 0 0 1-1.4-13.9 9.1 9.1 0 0 1 17.3-.1 7 7 0 0 1-1 14Z" fill="#fff9ed"/>
+          <path d="M17.5 22.1v1m9-1v1M20.1 25q1.9 1.8 3.8 0" fill="none" stroke="#335843" stroke-width="1.65" stroke-linecap="round"/>
+          <circle cx="15.8" cy="25" r="1.3" fill="#f1b18c"/><circle cx="28.2" cy="25" r="1.3" fill="#f1b18c"/>
+        </svg>
+        回声日记 <span>数据看板</span>
+      </div>
+      <div class="tools">
+        <button id="refresh" aria-label="刷新数据" title="刷新数据" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M19 16a8 8 0 0 1-15-3"/></svg>
+          <span>刷新</span>
+        </button>
+        <button type="button" id="download" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></svg>
+          导出 CSV
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <div class="title">
+          <h1>写作与回访</h1>
+          <span class="scope">公开网页版 · 同意参与的浏览器</span>
+        </div>
+        <p id="period">按北京时间统计</p>
+      </div>
+      <div class="ranges" role="group" aria-label="统计时段">
+        <button type="button" data-days="7" aria-pressed="false">7 天</button>
+        <button type="button" data-days="14" aria-pressed="true">14 天</button>
+        <button type="button" data-days="30" aria-pressed="false">30 天</button>
+        <button type="button" data-days="90" aria-pressed="false">90 天</button>
+      </div>
+    </div>
+    <div class="notice" id="notice" role="status" aria-live="polite">
+      <span id="message">正在读取统计数据…</span>
+      <button type="button" id="retry" hidden>重试</button>
+    </div>
+    <div id="view" hidden>
+      <div class="kpis">
+        <article class="kpi" id="second">
+          <div class="kpi-copy">
+            <h2>补写第二句</h2>
+            <p class="count"></p>
+            <p class="base"></p>
+          </div>
+          <div class="ring"></div>
+        </article>
+        <article class="kpi" id="return">
+          <div class="kpi-copy">
+            <h2>写后次日回访</h2>
+            <p class="count"></p>
+            <p class="base"></p>
+          </div>
+          <div class="ring"></div>
+        </article>
+      </div>
+      <dl id="summary"></dl>
+      <section class="chart panel" aria-labelledby="trend-title">
+        <div class="panel-top">
+          <h2 id="trend-title">每日趋势</h2>
+          <div class="ranges" role="group" aria-label="图表显示">
+            <button type="button" data-mode="rates" aria-pressed="true">比率</button>
+            <button type="button" data-mode="counts" aria-pressed="false">数量</button>
+          </div>
+        </div>
+        <div class="chart-body">
+          <div class="plot">
+            <div id="graph"></div>
+            <input type="range" min="0" max="0" value="0" step="1" aria-label="调整查看日期" id="day-picker" disabled>
+          </div>
+          <div id="reading" aria-live="polite" aria-atomic="true"></div>
+        </div>
+        <p class="help"><span id="chart-note"></span><span id="plot-tip"></span></p>
+      </section>
+      <details id="daily" class="panel daily">
+        <summary>逐日明细</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="逐日统计，可横向滚动">
+          <table><thead></thead><tbody></tbody></table>
+        </div>
+      </details>
+    </div>
+    <details class="panel notes" id="notes">
+      <summary>统计口径与隐私</summary>
+      <div class="explain"></div>
+    </details>
+    <footer><span>按浏览器去重，仅展示汇总数据</span><time id="updated"></time></footer>
+  </main>
+</body>
+</html>
