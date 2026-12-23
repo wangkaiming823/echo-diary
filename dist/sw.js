@@ -18,8 +18,9 @@ const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostn
   self.location.search === '?shell=1'
 if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
   const prefix = 'echo-diary-shell-'
-  const cacheName = prefix + 'v3'
+  const cacheName = prefix + 'v4'
   const paths = new Set([
+    '/lookup.css','/lookup.js','/discover.css','/discover.js','/participation.js','/participation-view.js',
     '/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
     '/styles.css', '/compose.css', '/buddy.css', '/reflection.css', '/density.css',
     '/club.css', '/letters.css', '/rewards.css', '/collection.css',
@@ -77,9 +78,10 @@ if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
         request.headers.has('Authorization') || request.cache === 'no-store') return
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
-    // The notification deep link starts the same shell. No URL parameters
+    // Notification and discovery links start the same shell. No URL parameters
     // go to the cache or the network, the app reads this tab from location.
-    if (url.href !== url.origin + url.pathname && url.href !== url.origin + '/?tab=echo') return
+    if (url.href !== url.origin + url.pathname &&
+        !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly'].includes(url.search))) return
     const path = url.pathname === '/index.html' ? '/' : url.pathname
     if (!paths.has(path)) return
 

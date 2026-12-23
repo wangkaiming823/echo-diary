@@ -15,6 +15,9 @@ import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText, pendingDrafts, dropDraft } from './compose.js'
 import { appendRecordMedia, capsuleDeliveryMessage, mountEcho, mountCalendar, openEchoCapsule, setCapsuleBadge } from './reflection.js'
 import { mountProfile } from './profile.js'
+import { mountDiscover } from './discover.js'
+import { participation } from './participation.js'
+import { pulseControls, watchQuestion } from './participation-view.js'
 import {
   api,
   DiaryStore,
@@ -54,6 +57,10 @@ let panel,
   beforeDismiss,
   disposers = []
 const offline = !!document.querySelector('meta[name=echo-offline]')
+const publicWeb=!offline && location.origin==='https://echo-diary-steel.vercel.app'
+const metrics=participation({enabled:publicWeb})
+const privacy=publicWeb ? pulseControls(metrics,modal,tell) : null
+let discoverView
 let localName = localStorage.getItem('echo-account') || (offline ? '我的日记' : '访客')
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const announcedDue = new Set()
@@ -108,7 +115,7 @@ function problem(error) {
 function cleanDialog() {
   beforeDismiss = null
   el('modal').querySelector('.unsaved-warning')?.remove()
-  el('modal').classList.remove('receipt-dialog','moment-receipt')
+  el('modal').classList.remove('receipt-dialog','moment-receipt','find-dialog')
   refreshOpenCards = null
   for (const dispose of disposers) dispose()
   disposers = []
@@ -198,6 +205,28 @@ function openCheckIn(){
   }))
 }
 el('checkIn').onclick=openCheckIn
+el('discover').onclick=()=>openDiscover('search')
+el('weekShortcut').onclick=()=>openDiscover('week')
+function openDiscover(tab='search',saved) {
+  if (!store || showingExamples) return
+  const active=store
+  const area=modal('发现')
+  el('modal').classList.add('find-dialog')
+  discoverView=mountDiscover(area,{
+    tab, saved, weekly:publicWeb, rows, account:active.cloud?undefined:active.name,
+    read(row,state) {
+      if (store!==active) return
+      const entry=rows.find(item=>item.id===row.id && inJournal(item) && !isGuestExample(item))
+      if (!entry || (entry.openAt && !entry.seen)) return
+      if (entry.openAt) return openDiary(entry)
+      detail(entry,false,null,false,state)
+    },
+    write(question) {
+      if (store===active) openComposer({inspiration:question})
+    },
+  })
+  disposers.push(()=>{discoverView?.(); discoverView=null})
+}
 window.addEventListener('storage',event=>{
   if (!store) return
   if (event.key===favorites.key) {
@@ -350,6 +379,7 @@ function printMoment(row) {
 }
 function showReceipt(row,added=false) {
   const active=store
+  let questionDate
   const area=modal(added?'又多记了一句':'记下来了')
   el('modal').classList.add('receipt-dialog','moment-receipt')
   disposers.push(mountReceipt(area,row,{
@@ -370,16 +400,25 @@ function showReceipt(row,added=false) {
       const content=[previous.content?.trim(),more].filter(Boolean).join('\n')
       const card=area.querySelector('.moment-letter')
       await saveEntry(active,{content},previous,changes=>active.patch(previous,changes),updated=>{
+        if (questionDate) metrics.added(questionDate)
         if(card?.isConnected && el('modal').open && active===store) showReceipt(updated,true)
       })
     },
   }))
+  const input=area.querySelector('.reply-form textarea')
+  if (input && metrics.choice()===true)
+    disposers.push(watchQuestion(input,()=>{questionDate=metrics.asked()}))
 }
-function detail(row, receipt=false, letterPeriod, fromAlbum=false) {
+function detail(row, receipt=false, letterPeriod, fromAlbum=false, fromSearch) {
   if (!inJournal(row)) return
   if (row.openAt) return openDiary(row)
   if (receipt && isMoment(row)) return showReceipt(row)
   const area=modal(isGuestExample(row) ? '示例日记' : receipt?'刚记下的日记':'日记卡')
+  if (fromSearch) {
+    const back=button('‹ 回到搜索',()=>openDiscover('search',fromSearch))
+    back.className='back-to-letter'
+    area.append(back)
+  }
   if (fromAlbum) {
     const back=button('‹ 回到邮票册',()=>openAlbum(fromAlbum===true ? null : fromAlbum))
     back.className='back-to-letter'
@@ -391,9 +430,9 @@ function detail(row, receipt=false, letterPeriod, fromAlbum=false) {
     area.append(back)
   }
   el('modal').classList.add('receipt-dialog')
-  renderCard(area,row,updated=>detail(updated,receipt,letterPeriod,fromAlbum))
+  renderCard(area,row,updated=>detail(updated,receipt,letterPeriod,fromAlbum,fromSearch))
   refreshOpenCards = updated => {
-    if (updated.id === row.id && !area.querySelector('textarea')) detail(updated, receipt, letterPeriod, fromAlbum)
+    if (updated.id === row.id && !area.querySelector('textarea')) detail(updated, receipt, letterPeriod, fromAlbum, fromSearch)
   }
 }
 function noteDateline(row) {
@@ -666,6 +705,7 @@ function forget(id) {
   } catch {}
 }
 function syncUI() {
+  discoverView?.update(rows)
   armTimer()
   const due = dueCapsules(rows)
   const count = due.length
@@ -988,6 +1028,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
   if (target === 'add' && store) return openComposer()
   page = target
   showingExamples = target === 'echo' && examples && !!store
+  el('discover').parentElement.hidden=!store || showingExamples
+  el('weekShortcut').hidden=!publicWeb
   updateRewardLabel()
   panel?.destroy?.()
   panel = null
@@ -1134,6 +1176,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
         }
         screen = showToday(root, data, followUp,
           insight && { ...insight, open:()=>showSources(insight.sources) }, actions(past))
+        privacy?.invite(root.querySelector('.today-page'))
         showPending()
       }
       const display = selected => {
@@ -1220,6 +1263,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       beforeSignOut: disconnectPush,
       onError: problem,
       club, favorites, onCheckIn:openCheckIn,
+      privacy,
       onExamples:shared.onExamples,
       onCollection:kind=>{
         if (kind==='days') navigate('calendar')
@@ -1278,6 +1322,7 @@ function editor(root,target,active,composerOptions = {}) {
           : row
         await saveEntry(active, previous ? {...edited, revision:previous.revision} : edited, previous,
           changes => active.save(changes, !!previous), async saved => {
+            if (!record && isMoment(saved)) metrics.write()
             if (composerOptions.followUp && !saved.openAt && store === active) {
               const id = composerOptions.followUp.id
               try {
@@ -1356,5 +1401,8 @@ async function initialize() {
   applySession()
   navigate(page)
   await refresh()
+  const tab=new URLSearchParams(location.search).get('tab')
+  if (store && !el('modal').open && (tab==='search' || (publicWeb && tab==='weekly')))
+    openDiscover(tab==='weekly'?'week':'search')
 }
 initialize().catch(problem)

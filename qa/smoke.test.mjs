@@ -146,7 +146,7 @@ test('unfinished writing, a sequel and its bookmark survive reload and account m
 })
 
 test('a due but unread capsule is private until opened, including its image', async t => {
-  const {page, tab, click, button, backup, download} = await fixture(t)
+  const {page, tab, click, button, backup, download, close} = await fixture(t)
   const bytes = await readFile(new URL('icon-192.png', site))
   await click('#sealToday')
   await page.locator('#mb .compose-words').fill('这封信终于到了。')
@@ -163,12 +163,21 @@ test('a due but unread capsule is private until opened, including its image', as
   await backup()
   await page.getByText(/1 颗未拆开/).waitFor()
   assert.equal(await page.getByText('下载备份').count(),0)
+  await click('#discover')
+  await page.locator('.lookup-input').fill('这封信')
+  assert.equal(await page.locator('.lookup-result').count(),0)
+  await close()
   await tab('echo')
   await click('.rf-notice')
   await page.locator('.rf-dialog textarea').fill('我收到啦。')
   await button('保存回信')
   await page.getByText('回信已保存').waitFor()
   await click('.rf-dialog header button')
+  await click('#discover')
+  await page.locator('.lookup-input').fill('这封信 收到啦')
+  await page.locator('.lookup-kind').selectOption('capsule')
+  assert.equal(await page.locator('.lookup-result').count(),1)
+  await close()
   await backup()
   const {records} = JSON.parse(await download())
   assert.equal(records.length,1)
@@ -388,4 +397,99 @@ test('an old tab hands over offline support without losing text or forcing a ref
   await click('#oneLine .compose-save')
   await page.locator('.moment-original').waitFor()
   assert.equal(await page.locator('.moment-original').textContent(),entry)
+})
+
+// Intercept the complete origin in a brand new context. This never contacts
+// the production counter or the topic archive.
+test('public shell keeps searches on device and sends only consented stages, with erasure',async t=>{
+  const browser=await chromium.launch({headless:true,...(process.env.CHROME_BIN ?
+    {executablePath:process.env.CHROME_BIN}:{channel:'chrome'})})
+  t.after(()=>browser.close())
+  const origin='https://echo-diary-steel.vercel.app'
+  const context=await browser.newContext({serviceWorkers:'block',timezoneId:'Asia/Shanghai',viewport:{width:360,height:780}})
+  const packets=[],unexpected=[],requests=[]
+  const stamp='2026-12-18'
+  const headline='冬天里的第一场雪'
+  const prompt='这个季节你最喜欢的颜色是什么？'
+  await context.route('**/*',async route=>{
+    const r=route.request()
+    const url=new URL(r.url())
+    const file=url.pathname==='/'?'index.html':url.pathname.slice(1)
+    const headers=r.headers()
+    requests.push(file)
+    if (url.origin===origin && !url.search) {
+      if (r.method()==='GET' && /^(vendor\/)?[\w-]+\.(js|css|html|png|webmanifest)$/.test(file))
+        return route.fulfill({contentType:types[extname(file)],body:await readFile(new URL(file,site))})
+      if (!headers.cookie && !headers.authorization && !headers.referer) {
+        if (file==='api/diary-pulse' && r.method()==='POST') {
+          packets.push(r.postDataJSON())
+          return route.fulfill({status:204})
+        }
+        if (file==='api/week' && r.method()==='GET') return route.fulfill({json:{
+          updatedAt:Date.parse(stamp+'T06:00:00Z'),source:'微博热搜归档',sourceUrl:'https://github.com/justjavac/weibo-trending-hot-search',
+          items:[{title:headline,prompt,date:stamp,category:'自然',url:'https://s.weibo.com/weibo?q=snow'},
+            {title:'外站链接',date:stamp,prompt,category:'自然',url:'https://example.com/'}],
+        }})
+      }
+    }
+    unexpected.push(url.pathname)
+    return route.abort()
+  })
+  const page=await context.newPage()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror',e=>unexpected.push(e.message))
+  await page.clock.setFixedTime(new Date(stamp+'T14:01:00+08:00'))
+  await page.goto(origin+'/')
+  const loc=s=>page.locator(s),click=s=>loc(s).first().click()
+  const close=async()=>{await click('#close');await loc('#modal').waitFor({state:'hidden'})}
+  const secret='紫色风筝'
+  await click('#discover')
+  await loc('.lookup-input').fill(secret)
+  assert.ok(!requests.some(p=>p.startsWith('api/')))
+  await click('.find-tabs button:nth-child(2)')
+  await loc('.topic-card').first().waitFor()
+  assert.equal(await loc('.topic-card').count(),1)
+  await loc('.topic-week input').fill('场雪')
+  assert.equal(await loc('.topic-card h3').textContent(),headline)
+  await click('.topic-write')
+  await loc('#mb .compose-words').waitFor()
+  assert.equal(await loc('#mb .compose-words').inputValue(),'')
+  assert.ok((await loc('#mb').innerText()).includes(prompt))
+  await close()
+  assert.equal(packets.length,0)
+  assert.equal(requests.filter(p=>p==='api/week').length,1)
+  await click('.pulse-invite .pulse-yes')
+  await loc('.inline-composer textarea').fill(secret+'在屋顶上。今天买到了烤红薯。')
+  await click('.inline-composer .compose-save')
+  await loc('.reply-box textarea').fill('是小时候的味道。')
+  const done=page.waitForRequest(req=>req.url().endsWith('/api/diary-pulse')&&req.postDataJSON()?.days[0]?.flags===15)
+  await click('.reply-add')
+  await done
+  await loc('.reply-complete').waitFor()
+  await close()
+  await click('#discover')
+  await loc('.lookup-period').selectOption('today')
+  await loc('.lookup-input').fill(secret+' 味道')
+  await click('.lookup-result')
+  await click('.back-to-letter')
+  assert.equal(await loc('.lookup-period').inputValue(),'today')
+  assert.equal(await loc('.lookup-input').inputValue(),secret+' 味道')
+  await close()
+  await click('[data-tab=profile]')
+  await click('.pulse-control')
+  await click('.pulse-erase')
+  await loc('#modal').waitFor({state:'hidden'})
+  const id=packets[0].id
+  assert.match(id,/^[0-9a-f]{32}$/)
+  assert.deepEqual(packets.pop(),{id,forget:true})
+  assert.equal(packets[0].days[0].flags,1)
+  assert.equal(packets.at(-1).days[0].flags,15)
+  for (const packet of packets) {
+    const flags=packet.days[0].flags
+    assert.ok([1,3,7,15].includes(flags))
+    assert.deepEqual(packet,{id,days:[{date:stamp,flags}]})
+  }
+  const keys=await page.evaluate(()=>Object.keys(localStorage).map(k=>k+' '+localStorage[k]).join('\n'))
+  assert.ok(!keys.includes(id)&&!keys.includes(secret+' 味道'))
+  assert.deepEqual(unexpected,[])
 })

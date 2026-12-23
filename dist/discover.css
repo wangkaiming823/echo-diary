@@ -1,0 +1,88 @@
+/* Keep the two entry points in one quiet control at the edge of the header. */
+main>.app-head {gap:8px;}
+main>.app-head:has(#homeDate:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:0;}
+#checkIn,.find-tools {grid-row:1 / 3;}
+#checkIn {grid-column:2;white-space:nowrap;flex:none;}
+.find-tools {grid-column:3;}
+main>.app-head h1 {flex:none;grid-row:1;grid-column:1;}
+.find-tools {display:flex;align-items:center;background:#fffefa;border:1px solid #ebe9df;border-radius:22px;flex:none;margin-left:auto;}
+#homeDate:not([hidden])~.find-tools {margin-left:0;}
+.find-tools button {display:flex;align-items:center;justify-content:center;min-height:37px;background:none;border-radius:22px;color:#3a5041;font-size:.81rem;font-weight:600;padding:0;}
+.find-tools button:focus-visible,.find-tabs button:focus-visible,.topic-week :focus-visible,.pulse-actions button:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
+#weekShortcut {gap:3px;padding-inline:10px 7px;}
+#weekShortcut svg {color:#b96b42;}
+#discover {width:40px;padding:0 4px 3px 0;position:relative;}
+#weekShortcut:not([hidden])+#discover::before {content:'';position:absolute;height:16px;width:1px;top:calc(50% - 8px);left:0;background:#e8e8df;}
+#homeDate {grid-row:2;grid-column:1;margin:1px 0 0 1px; font-size:12px;line-height:1.5;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media (max-width:384px) {
+  #checkIn {padding-inline:7px;}
+  main>.app-head {gap:6px;}
+  #weekShortcut {padding-inline:8px 6px;}
+
+}
+@media (max-width:354px) {
+  #checkIn::before {display:none;}
+  #homeDate {font-size:11px;}
+  #weekShortcut svg {display:none;}
+  #discover {width:36px;}
+}
+dialog.find-dialog {
+  background:#f7f6f0;display:flex;flex-direction:column;width:calc(var(--phone-width) - 18px);
+  height:calc(var(--phone-height) - 42px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height:calc(100dvh - 22px);border-radius:25px;overflow:hidden;padding:10px 0 0;
+  box-shadow:0 18px 60px #19352629;
+}
+dialog.find-dialog:not([open]) {display:none;}
+.find-dialog>.app-head {padding:0 12px 0 19px;min-height:43px;margin-bottom:6px;flex:none;}
+.find-dialog #mt {font-size:1.2rem;}
+.find-dialog #close {background:#fffefa;width:38px;height:38px;line-height:1;padding:0;font-size:1.35rem;border-radius:50%;}
+.find-dialog #mb {min-height:0;flex:1;display:flex;flex-direction:column;}
+.find-tabs {margin:0 14px 4px;display:flex;flex:none;gap:3px;padding:4px;border-radius:24px;background:#eaeae2;}
+.find-tabs button {flex:1;color:#59675b;min-height:37px;font-size:.95rem;background:none;border-radius:22px;padding:6px 10px;}
+.find-tabs [aria-pressed=true] {background:#fffef9;color:#2d4335;font-weight:650;box-shadow:0 1px 5px #3c412417;}
+.find-pane {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 14px max(22px,env(safe-area-inset-bottom));}
+.topic-kinds {display:flex;gap:4px;overflow:auto;scrollbar-width:none;margin:10px 0 12px;}
+.topic-kinds:empty {display:none;}
+.topic-kinds button {flex:auto;min-height:36px;white-space:nowrap;background:#eeede4;color:#465a4a;padding:6px 8px;font-size:.81rem;border-radius:18px;}
+.topic-kinds [aria-pressed=true] {color:#fff;background:#486653;font-weight:600;}
+.topic-info,.topic-meta {display:flex;align-items:center;gap:7px;color:#627063;font-size:.76rem;}
+.topic-info {justify-content:space-between;flex-wrap:wrap;padding:0 2px;}
+.topic-link {color:#486553;text-decoration:none;font-weight:600;}
+.topic-link:focus-visible,.topic-link:hover {text-decoration:underline;}
+.topic-intro,.topic-tail {font-size:.76rem;color:#637365;display:block;margin:4px 2px 13px;line-height:1.6;}
+.topic-tail {margin:16px 4px;}
+.topic-status:not(:empty),.topic-no-match {padding:14px 6px;text-align:center;color:#5a695c;font-size:.87rem;}
+.topic-list {display:grid;gap:11px;grid-template-columns:minmax(0,1fr);}
+.topic-card {border-radius:19px;padding:13px 15px 14px;background:#fffef9;border:1px solid #edeadf;overflow-wrap:anywhere;--tag:#f8e7ce;--tone:#854d25;}
+.topic-card[data-kind="自然"] {--tag:#e6efda;--tone:#3b633f;}
+.topic-card[data-kind="科技"] {--tag:#dceced;--tone:#315f6d;}
+.topic-card[data-kind="文娱"] {--tag:#f6e4ed;--tone:#8a3c62;}
+.topic-card[data-kind="运动"] {--tag:#e3e7fb;--tone:#445a87;}
+.topic-meta span {padding:3px 9px;background:var(--tag);color:var(--tone);font-weight:600;border-radius:16px;}
+.topic-meta a {margin-left:auto;padding:7px 0 7px 6px;}
+.topic-card h3 {margin:6px 0 10px;font-size:1.04rem;color:#304535;line-height:1.5;text-wrap:pretty;}
+.topic-card p {padding:10px 0 7px;border-top:1px dashed #dcdcd1;line-height:1.65;margin:0;color:#4e6050;font-size:.91rem;}
+.topic-heading {display:flex;align-items:center;gap:12px;margin:6px 0 15px;}
+.topic-heading .postage {flex:none;width:62px;transform:rotate(-6deg);filter:drop-shadow(0 1px 2px #523f1b25);}
+.topic-heading h3 {font-size:1.13rem;margin:0;}
+.first-pick {background:linear-gradient(145deg,#fffef8 40%,#fdf9ed);}
+.topic-write {display:block;margin-left:auto;border-radius:22px;min-height:37px;font-size:.88rem;font-weight:600;padding:6px 16px;background:#e8efe2;color:#33543e;}
+.first-pick .topic-write {background:#4d6b55;color:white;}
+.topic-write::after {content:'  ›';margin-left:4px;}
+.pulse-invite {background:#f0f1e9;border:1px solid #e6e9df;padding:13px 15px 10px;border-radius:18px;font-size:.86rem;color:#415847;}
+.pulse-invite p {margin:5px 0 6px;font-size:.8rem;color:#57665a;line-height:1.55;}
+.pulse-actions {display:flex;align-items:center;gap:3px;flex-wrap:wrap;}
+.pulse-actions button {border-radius:20px;background:none;color:#465e4b;min-height:36px;padding:7px 12px;font-size:.83rem;font-weight:600;}
+.pulse-actions .pulse-more {margin-right:auto;padding-left:0;text-decoration:underline;text-underline-offset:3px;font-weight:400;}
+.pulse-actions .pulse-yes {background:#506c56;color:white;}
+.pulse-actions .pulse-erase {color:#8b4534;background:#f9e9e2;}
+.pulse-info {font-size:.93rem;line-height:1.7;}
+.pulse-info h3 {font-size:1rem;margin:14px 0 5px;}
+.pulse-info p {margin:6px 0 12px;color:#526454;}
+.pulse-info .pulse-actions {justify-content:flex-end;}
+.pulse-info .pulse-feedback {color:#834532;}
+@media (max-height:520px) {
+  dialog.find-dialog {height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding-top:4px;}
+  .find-dialog>.app-head {min-height:36px;margin:0 0 2px;}
+  .find-tabs button {min-height:32px;}
+}

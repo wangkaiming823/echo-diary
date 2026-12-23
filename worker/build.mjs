@@ -10,18 +10,24 @@ const manifest = await readFile(join(project,'.openai','hosting.json'),'utf8');
 const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
+  'lookup.css','lookup.js','discover.css','discover.js','participation.js','participation-view.js',
   'journal.js','moments.js','today.js','stamps.js','vignettes.js','moment-print.js','moments.css','moment-print.css','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
   'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
 const optional = new Set(['try.html','try.js','try.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
+// Vercel's project root is dist/. Its Node functions are not public
+// Worker assets. Keep the build's explicit allowlist for both directories.
+const functions = new Set(['api/diary-pulse.js','api/week.js','api/package.json',
+  'api/_lib/weekly.mjs','api/_lib/contract.mjs','api/_lib/weibo-trending-hot-search-LICENSE.txt']);
 const staticFiles = [];
 async function inspect(directory, prefix='') {
   for(const dirent of await readdir(directory,{withFileTypes:true})) {
     const name=prefix+dirent.name;
-    if (dirent.isDirectory() && ['vendor','.openai','server'].includes(name)) {
+    if (dirent.isDirectory() && ['vendor','.openai','server','api','api/_lib'].includes(name)) {
       await inspect(join(directory,dirent.name),name+'/');
-    } else if (dirent.isFile() && (required.has(name) || optional.has(name))) staticFiles.push(name);
+    } else if (dirent.isFile() && functions.has(name)) continue;
+    else if (dirent.isFile() && (required.has(name) || optional.has(name))) staticFiles.push(name);
     else if (!dirent.isFile() || !generated.has(name)) throw Error('Unexpected file in the Sites output directory: '+name);
   }
 }
@@ -49,8 +55,13 @@ const api=(await readFile(join(project,'worker','api.js'),'utf8'))
   .replace(/^import .* from '\.\.\/dist\/enrichment\.js';?$/m,'')
   .replace("import {enrichDiary,enrichmentProvider,EnrichmentError} from '../server/enrich.js';",()=>enrich)
   .replace("import {publicPushKey,changeSubscription,enqueueCapsule,enqueueNextCapsule,tickPush} from './push.js';",()=>push);
+const wire=await readFile(join(dist,'api','_lib','contract.mjs'),'utf8');
+const gate=await readFile(join(project,'analytics','relay.mjs'),'utf8');
+const relay='const handlePulseRelay=(()=>{\n'+wire.replace(/^export /gm,'')+'\n'+
+  gate.replace(/^import .* from .*$/m,'').replace(/^export /gm,'')+'\nreturn handlePulseRelay;})();';
 const runtime=await readFile(join(project,'worker','entry.js'),'utf8');
-const code=runtime.replace("import {handleApi} from './api.js';",()=>api)
+const code=runtime.replace("import {handlePulseRelay} from '../analytics/relay.mjs';",()=>relay)
+  .replace("import {handleApi} from './api.js';",()=>api)
   .replace("import {assets} from './generated-assets.js';",()=>`const assets = ${JSON.stringify(assets)};`);
 const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const get=path=>worker.fetch(new Request('https://echo.test'+path),{});
@@ -62,6 +73,7 @@ for(const name of staticFiles) {
 assert.equal((await get('/')).status,200);
 assert.equal((await get('/private/diaries/example.json')).status,404);
 assert.equal((await get('/server/index.js')).status,404);
+assert.equal((await get('/api/diary-pulse')).status,405);
 const session=await get('/api/session');
 assert.equal((await session.json()).user,null);
 assert.equal((await get('/api/records')).status,401);
