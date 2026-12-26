@@ -16,15 +16,20 @@ export function dayNumber(time) {
   const d=new Date(time)
   return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000
 }
-function allowed(row) {
+function allowed(row,includeMedia=false) {
   return !!(row && !row.deleted && !row.hidden && !row.example && !row.sealed && !row.openAt &&
     row.saved!==false && !['draft','capsule','deleted'].includes(row.type) && row.status!=='draft' &&
     !row.draft && !row.locked && !row.private && !row.capsule && !row.isDraft &&
-    typeof row.content==='string' && row.content.trim() && isMoment(row))
+    typeof row.content==='string' && (row.content.trim() || includeMedia) && isMoment(row))
+}
+// An attachment alone can grow a flower. It cannot be used as a source for
+// memory retrieval, model input, or an unsolicited follow-up.
+export function canIllustrate(row) {
+  return allowed(row,true) && !isPrivateMoment(row.content) &&
+    !/不想再说|不想说|别问|不想被问|不想聊|不想写|算了吧|到此为止|别再提|别记住|别记这/.test(row.content)
 }
 export function eligible(row) {
-  return allowed(row) && !isPrivateMoment(row.content) &&
-    !/不想再说|不想说|别问|不想被问|不想聊|不想写|算了吧|到此为止|别再提|别记住|别记这/.test(row.content)
+  return canIllustrate(row) && !!row.content.trim()
 }
 export function companionMemory(storage,scope) {
   const prefix='echo-origin/'+scope+'/', key='echo-memory-control/'+scope

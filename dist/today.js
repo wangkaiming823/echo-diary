@@ -1,8 +1,10 @@
 import {mountBuddy} from './buddy.js'
-import {meadow, stamp, weekMarks} from './journal.js'
+import {stamp, weekMarks} from './journal.js'
 import {moods} from './storage.js'
 import {afterMood, photoQuestion, motifFor, isMoment, stampNames} from './moments.js'
 import {postage} from './stamps.js'
+import {landscape,mountLandscape} from './garden-scene.js'
+import {choiceIcon} from './seeds.js'
 
 const text = (tag,value) => { const el=document.createElement(tag);el.textContent=value;return el }
 const icons = {
@@ -24,8 +26,13 @@ export function showToday(root,rows,followUp,insight,actions) {
   const page = document.createElement('div')
   page.className='today-page'
   page.innerHTML=`
-    <section class="cloud-scene">${meadow}
-      <button class="today-buddy" id="todayBuddy" aria-label="查看小云朵的记忆"></button>
+    <section class="cloud-scene garden-sky">${landscape}
+      <div class="garden-front" aria-hidden="true"></div>
+      <button class="today-buddy" id="todayBuddy" aria-label="摸摸小云朵，下一场花雨"></button>
+      <span class="cloud-token" aria-hidden="true"></span>
+      <div class="cloud-rain" aria-hidden="true"></div>
+      <button id="gardenGate"><span>花园 <b>›</b></span></button>
+      <button class="mail-guest" hidden></button>
       <button id="homeReview">${icon('review')}人生复盘</button>
       <button id="cloudHome" aria-label="小云朵的记忆"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.7"><path d="M7 19h10a5 5 0 0 0 1-10 7 7 0 0 0-13-1 5.7 5.7 0 0 0 2 11Z"/><path d="M10 11v2m4-2v2" stroke-linecap="round"/></svg>记忆</button>
     </section>
@@ -37,6 +44,7 @@ export function showToday(root,rows,followUp,insight,actions) {
           <button id="dailyHeading"></button>
         </div>
       </div>
+      <div id="seedChoices" role="group" aria-label="选个开头" hidden></div>
       <div id="cloudFollow"></div>
       <div id="followControls"></div>
       <div id="oneLine"></div>
@@ -56,7 +64,8 @@ export function showToday(root,rows,followUp,insight,actions) {
   const buddy = mountBuddy($('todayBuddy'))
   buddy.setMood(latest)
   $('homeReview').onclick=actions.review
-  $('todayBuddy').onclick=$('cloudHome').onclick=actions.memory
+  $('cloudHome').onclick=actions.memory
+  const garden=mountLandscape(page.querySelector('.cloud-scene'),buddy,actions)
   const stopCare=followUp?.care?.($('cloudFollow'))
   $('sealToday').onclick = actions.capsule
   $('openAlbum').onclick = actions.album
@@ -72,7 +81,9 @@ export function showToday(root,rows,followUp,insight,actions) {
   const note=$('dailyNote')
   const quick=page.querySelector('.quick-check')
   const title=$('dailyHeading')
-  let lastArt, lastPose, writing=false
+  const choices=$('seedChoices')
+  const desk=page.querySelector('.desk')
+  let lastArt, lastPose, writing=false, ready=false
   function renderHeading(label,question,id,locked) {
     if (lastArt!==id) {
       $('dailyQuestion').replaceChildren(postage(id))
@@ -81,13 +92,42 @@ export function showToday(root,rows,followUp,insight,actions) {
     if (title.textContent!==question) title.textContent=question
     if ($('openingLabel').textContent!==label) $('openingLabel').textContent=label
     swap.hidden=!!(followUp || locked || actions.saved)
+    choices.hidden=!!(locked||!choices.childElementCount)
+    desk.classList.toggle('has-seeds',!choices.hidden)
   }
   function showQuestion(){
-    renderHeading(followUp?.label|| (actions.saved?'再说一句':'今天的一问'),opening.question,opening.id,false)
+    const label=opening.name?'我选了「'+opening.name+'」':opening.choices?'写一句，种一朵花':'今天的一问'
+    renderHeading(followUp?.label|| (actions.saved?'再说一句':label),opening.question,opening.id,false)
   }
+  function drawChoices() {
+    choices.replaceChildren()
+    const first=opening
+    for (const item of first.choices||[]) {
+      const b=text('button','')
+      b.disabled=!ready
+      b.setAttribute('aria-pressed','false')
+      b.innerHTML=choiceIcon(item.icon)
+      b.append(text('span',item.name))
+      b.onclick=()=>{
+        if(writing || editor.isConcealed())return
+        const reset=opening===item
+        opening=reset?first:item
+        for(const other of choices.children)other.setAttribute('aria-pressed',String(!reset&&other===b))
+        showQuestion()
+        slot.querySelector('textarea').placeholder=opening.placeholder
+        if(reset)return garden.clear()
+        garden.shower(item.icon)
+        editor.focus()
+      }
+      choices.append(b)
+    }
+  }
+  drawChoices()
   showQuestion()
   swap.onclick = () => {
+    garden.clear()
     opening=actions.inspire(true)
+    drawChoices()
     showQuestion()
     slot.querySelector('textarea').placeholder=opening.placeholder
   }
@@ -114,6 +154,7 @@ export function showToday(root,rows,followUp,insight,actions) {
     const {text:body,media,mood,capturing,concealed}=state
     const changes=!!body.trim() || !!media.length
     writing = changes || capturing
+    garden.previewMood(!concealed&&changes&&!capturing?mood:null,concealed)
     quick.hidden=writing || concealed
     const pose=capturing?'listening':'idle'
     if (lastPose!==pose) { buddy.setState(pose);lastPose=pose }
@@ -136,13 +177,19 @@ export function showToday(root,rows,followUp,insight,actions) {
     placeholder:opening.placeholder,followUp,onState,
     // Retain the chosen starter with an unfinished line. A question drawn
     // from a personal follow-up is always read afresh from the source entry.
-    getOpening:()=>followUp ? undefined : opening,
+    getOpening:()=>followUp ? undefined : {id:opening.id,question:opening.question,placeholder:opening.placeholder},
     restoreOpening(saved) {
       if (!followUp && Object.hasOwn(stampNames,saved.id) &&
           typeof saved.question==='string' && typeof saved.placeholder==='string') {
-        opening=saved
+        opening={id:saved.id,question:saved.question,placeholder:saved.placeholder}
+        choices.replaceChildren()
       }
     },
+  })
+  slot.querySelector('textarea').setAttribute('aria-describedby','dailyHeading')
+  editor.ready.then(()=>{
+    ready=true
+    for(const b of choices.children)b.disabled=false
   })
   $('dailyQuestion').onclick=title.onclick=()=>editor.focus()
   const strip=$('moodStrip')
@@ -184,12 +231,24 @@ export function showToday(root,rows,followUp,insight,actions) {
     card.onclick=insight.open
     page.append(card)
   }
-  return {editor, followId:followUp?.id, setCheckIn(value){
+  return {editor, followId:followUp?.id,
+    canStart:()=>ready&&!followUp&&!actions.saved&&!editor.isActive()&&!editor.isConcealed(),
+    begin(starter){
+      if(starter) {
+        opening=starter
+        drawChoices()
+        showQuestion()
+        slot.querySelector('textarea').placeholder=opening.placeholder
+        garden.shower('heart')
+      }
+      editor.focus()
+    },
+    setCheckIn(value){
     if(!followUp||!value)return
     stopCare?.()
     $('cloudFollow').replaceChildren()
     followUp.label='小云朵来赴约了 · AI'
     opening.question=value
     showQuestion()
-  },destroy() {stopCare?.(); editor.destroy(); buddy.destroy()}}
+  },destroy() {stopCare?.(); garden.destroy(); editor.destroy(); buddy.destroy()}}
 }

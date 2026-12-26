@@ -132,6 +132,10 @@ test('fresh assets replace offline copies and invalid responses never overwrite 
   assert.equal(await (await request('/')).text(),'initial:/')
   assert.equal(await (await request('/?tab=echo')).text(),'initial:/')
   assert.equal(files.has('/?tab=echo'),false)
+  for (const tab of ['garden','flowers']) {
+    assert.equal(await (await request('/?tab='+tab)).text(),'initial:/')
+    assert.equal(files.has('/?tab='+tab),false)
+  }
   files.delete('/app.js')
   assert.equal((await request('/app.js')).type,'error')
 })
@@ -150,7 +154,9 @@ test('a new worker takes over only after all offline files are stored',async()=>
   await emit('install')
   assert.deepEqual(new Set(state.activatedWith),new Set(files.keys()))
   for (const path of ['/','/today.js','/moments.js','/stamps.js','/vignettes.js',
-    '/moments.css','/moment-print.js','/moment-print.css']) assert.ok(state.activatedWith.includes(path))
+    '/moments.css','/moment-print.js','/moment-print.css',
+    '/garden.js','/garden.css','/garden-scene.js','/garden-model.js','/seeds.js',
+    '/botany.js','/visitors.js','/bouquet.js','/bouquet.css']) assert.ok(state.activatedWith.includes(path))
   const failed=worker()
   failed.state.failedWrite='/moments.js'
   await assert.rejects(failed.emit('install'),/storage full/)

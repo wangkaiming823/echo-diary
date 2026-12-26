@@ -1,0 +1,57 @@
+dialog.bouquet-print {
+  background:#fbfaf4;
+  border-radius:24px;
+  max-height:calc(var(--phone-height) * .94);
+  padding:14px 17px 18px;
+  overscroll-behavior:contain;
+}
+.bouquet-print header,.bouquet-print footer,.bouquet-wishes {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.bouquet-print header {justify-content:space-between;margin-bottom:12px;}
+.bouquet-print h2 {font-size:1.15rem;letter-spacing:.04em;margin:0;outline:0;}
+.bouquet-print header button {width:40px;height:40px;border-radius:50%;padding:0;font-size:1.4rem;line-height:1;color:#536150;}
+.bouquet-print canvas {
+  display:block;
+  width:min(100%,318px,calc(var(--phone-height) * .45));
+  height:auto;
+  margin:0 auto 17px;
+  box-shadow:0 5px 14px #7658321a;
+  border-radius:5px;
+}
+.bouquet-wishes {gap:2px;padding:3px;border-radius:20px;background:#ecede3;flex-wrap:wrap;}
+.bouquet-wishes button {
+  padding:4px 0;
+  min-height:36px;
+  flex:1 0 3.2em;
+  border-radius:17px;
+  color:#586950;
+  background:none;
+  font-size:.85rem;
+}
+.bouquet-wishes [aria-pressed=true] {color:#344c3a;background:#fffefa;box-shadow:0 1px 5px #4d512319;font-weight:600;}
+.bouquet-print p {text-align:center;color:#656f5c;font-size:.8rem;margin:10px 0;}
+.bouquet-print footer button {flex:1;padding:8px;min-height:44px;border-radius:24px;font-size:.94rem;font-weight:600;}
+.bouquet-save {background:#f1ecdf;color:#635840;}
+.bouquet-share {background:#486650;color:white;}
+@media (max-height:700px), (max-width:350px) {
+  dialog.bouquet-print {padding:10px 13px 14px;}
+  .bouquet-print canvas {width:min(100%,calc(var(--phone-height) * .39));margin-bottom:10px;}
+  .bouquet-print header {margin-bottom:8px;}
+}
+.bouquet-print .bouquet-link:not([hidden]) {
+  display:block;
+  min-height:40px;
+  margin:5px auto -8px;
+  background:transparent;
+  color:#416147;
+  font-size:.88rem;
+  text-decoration:underline;
+  text-underline-offset:.23em;
+}
+@media (max-height:600px) {
+  .bouquet-print:has(.bouquet-link:not([hidden])) canvas {width:min(100%,calc(var(--phone-height) * .36));}
+}
+.bouquet-copy {width:100%;padding:9px 12px;font-size:16px;margin-top:10px;color:#355b43}

@@ -131,7 +131,7 @@ export function mountReceipt(area, row, options) {
     const form = node('div','reply-form')
     const input = node('textarea')
     input.rows=1
-    input.placeholder='再添一句，写进这篇日记…'
+    input.placeholder=options.single?'再添一句，多开一朵…':'再添一句，写进这篇日记…'
     input.setAttribute('aria-label','补充到同一篇日记')
     const status = node('div','reply-status')
     status.setAttribute('role','status')
@@ -179,7 +179,7 @@ export function mountReceipt(area, row, options) {
       send.disabled=!input.value.trim()
       const editing=!!input.value.trim()
       later.hidden=editing
-      for(const b of [post,...foot.children,options.origin,jump]) if (b) b.disabled=editing
+      for(const b of [post,...foot.children,options.origin,jump,options.bloom]) if (b) b.disabled=editing
       status.textContent=''
     }
     options.guard(()=>!input.value.trim())

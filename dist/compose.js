@@ -60,7 +60,7 @@ function validLetterId(id) {
 
 // Keep the key we opened, even when the author converts a diary to a capsule.
 // This way converting one draft can never replace a different unfinished one.
-export function composeDraftKey({account, record, followUp, entryDate, startSealed, prompt, letterId, inline, resumeSlot}) {
+export function composeDraftKey({account, record, followUp, entryDate, startSealed, prompt, letterId, inline, resumeSlot, gardenSource}) {
   if (resumeSlot) {
     const key = JSON.stringify([account, resumeSlot])
     if (!pendingSlot(account, key)) throw Error('草稿已失效')
@@ -72,6 +72,7 @@ export function composeDraftKey({account, record, followUp, entryDate, startSeal
   else if (entryDate != null) slot = 'day/' + entryDate
   else if (followUp) slot = 'follow/' + followUp.id
   else if (startSealed) slot = 'capsule/new'
+  else if (gardenSource==='gift'||gardenSource==='plant') slot='garden/'+gardenSource
   else if (validLetterId(letterId)) slot = 'letter/' + letterId
   else if (typeof prompt === 'string' && prompt.trim()) slot = 'letter/reply'
   return JSON.stringify([account, slot])
@@ -179,6 +180,7 @@ export function pendingSlot(account, key) {
     if (!Array.isArray(parts) || parts.length !== 2 || parts[0] !== account) return
     const slot = parts[1]
     if (typeof slot !== 'string') return
+    if (slot==='garden/gift'||slot==='garden/plant')return slot
     if (/^(new|moment|capsule\/new|letter\/reply|day\/\d{4}-\d\d-\d\d|follow\/[\w-]{1,80})$/.test(slot)) return slot
     if (slot.startsWith('letter/') && validLetterId(slot.slice(7))) return slot
   } catch {}
@@ -187,6 +189,8 @@ export function pendingSlot(account, key) {
 function draftLabel(slot, sealed) {
   if (sealed) return '时间胶囊'
   if (slot === 'moment') return '随手记'
+  if (slot === 'garden/gift') return '收花的这一刻'
+  if (slot === 'garden/plant') return '花园日记'
   if (slot.startsWith('day/')) return slot.slice(4) + ' 补记'
   if (slot.startsWith('follow/')) return '日记后续'
   if (slot.startsWith('letter/week/')) return slot.slice(12) + ' 周信回信'
