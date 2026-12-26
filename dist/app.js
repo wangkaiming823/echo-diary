@@ -6,7 +6,10 @@ import {mountLifeReview} from './life-review.js'
 import {carePush} from './care-push.js'
 import {createHighlightHistory,extractedFields} from './journal.js'
 import {showToday} from './today.js'
-import {dailyOpening, isMoment, isMoodOnly, motifFor, postOnThisDay} from './moments.js'
+import {isMoment, isMoodOnly, motifFor} from './moments.js'
+import {openingRound} from './seeds.js'
+import {plantsFor,visitingNote,decodeGift} from './garden-model.js'
+import {mountGarden,bloomButton,showVisitor,mountGift} from './garden.js'
 import {postage, mountAlbum, mountReceipt} from './stamps.js'
 import {openMomentPrint} from './moment-print.js'
 import { clubState, updateClub, mountWardrobe } from './club.js'
@@ -65,7 +68,7 @@ const offline = !!document.querySelector('meta[name=echo-offline]')
 const publicWeb=!offline && location.origin==='https://echo-diary-steel.vercel.app'
 const metrics=participation({enabled:publicWeb})
 const privacy=publicWeb ? pulseControls(metrics,modal,tell) : null
-let discoverView
+let discoverView,updateGarden
 let localName = localStorage.getItem('echo-account') || (offline ? '我的日记' : '访客')
 let signedOut = localStorage.getItem('echo-signed-out') === 'yes'
 const announcedDue = new Set()
@@ -120,7 +123,8 @@ function problem(error) {
 function cleanDialog() {
   beforeDismiss = null
   el('modal').querySelector('.unsaved-warning')?.remove()
-  el('modal').classList.remove('receipt-dialog','moment-receipt','find-dialog')
+  el('modal').classList.remove('receipt-dialog','moment-receipt','find-dialog','garden-dialog')
+  updateGarden=null
   refreshOpenCards = null
   for (const dispose of disposers) dispose()
   disposers = []
@@ -159,6 +163,7 @@ el('modal').addEventListener('close', () => {
   if (el('modal').open) return
   cleanDialog()
   el('mb').replaceChildren()
+  if(openIncomingGift())return
   showPending()
 })
 let memories,care,plannedQuestions
@@ -182,6 +187,7 @@ function syncCare() {
 }
 function memoryChanged(){
   panel?.refreshIdle?.()
+  updateGarden?.()
   syncCare()
 }
 function requestAI(mode,threads,signal,saveQuestion=false) {
@@ -377,6 +383,10 @@ function openDiscover(tab='search',saved) {
 }
 window.addEventListener('storage',event=>{
   if (!store) return
+  if(event.key==='echo-memory-control/'+scope()||event.key===prefKey()){
+    memoryChanged()
+    return
+  }
   if (event.key===favorites.key) {
     updateMarks()
     return
@@ -415,6 +425,111 @@ function toggleMark(row) {
   } catch { tell('收藏未保存，请检查浏览器存储空间。') }
 }
 
+function currentPlants(now=new Date()){
+  return store?plantsFor(rows,memories.read().hidden,now):[]
+}
+function gardenStart(source,starter){
+  if(!store)return localSwitch()
+  if(source==='gift'||!panel?.canStart?.())return openComposer({gardenSource:source,inspiration:starter?.question})
+  el('modal').close()
+  panel.begin(starter)
+}
+function openGarden({highlight,shop=false}={}){
+  const active=store
+  if(!active&&!shop)return
+  const plants=shop?[]:currentPlants()
+  const preview=shop||!plants.length
+  const area=modal(preview?'小云朵的花铺':'我的花园')
+  el('modal').classList.add('garden-dialog')
+  if(!preview||(active&&shop&&currentPlants().length)){
+    const switcher=button(preview?'回到花园':'去花铺',()=>openGarden({shop:!preview}))
+    switcher.className='garden-switch'
+    el('close').before(switcher)
+    disposers.push(()=>switcher.remove())
+  }
+  const original=id=>{
+    const row=active===store&&rows.find(r=>r.id===id)
+    if(row&&plantsFor([row],memories.read().hidden).length)return row
+  }
+  const canContinue=id=>active===store&&bookIndex().byId.has(id)
+  const view=mountGarden(area,{
+    preview,plants,highlight,original,canContinue,start:()=>gardenStart('plant'),
+    read(id){
+      const row=original(id)
+      if(!row)return openGarden()
+      detail(row)
+      const back=button('‹ 回到花园',()=>openGarden({highlight:id}))
+      back.className='back-to-letter'
+      el('mb').prepend(back)
+    },
+    continueStory(id){
+      const row=original(id)
+      if(!row||!canContinue(id))return openGarden()
+      openComposer({followUp:{id,kind:'sequel',question:dateLabel(row.time)+' · '+shortQuote(row.content,75)}})
+    },
+  })
+  if(!preview)updateGarden=()=>{
+    const next=currentPlants()
+    if(!next.length||active!==store)return el('modal').close()
+    view.update(next)
+  }
+  disposers.push(view.destroy)
+}
+function firstLetter(){
+  const area=modal('小云朵的见面礼')
+  el('modal').classList.add('garden-dialog')
+  const starter={id:'flower',question:'今天，你想为哪件小事送自己一朵花？',placeholder:'我想谢谢自己…'}
+  disposers.push(mountGift(area,{flowers:[{mood:1,variant:3}],caption:2},{
+    welcome:starter.question,
+    start:()=>gardenStart('plant',starter),
+    reply:()=>openGarden({shop:true}),
+  }))
+}
+function openIncomingGift(){
+  const hash=location.hash
+  const gift=decodeGift(hash)
+  if(!gift||el('modal').open||panel?.isRecording?.())return false
+  const area=modal('小云朵来送花了')
+  el('modal').classList.add('garden-dialog')
+  disposers.push(mountGift(area,gift,{
+    reply:()=>openGarden({shop:true}),start:()=>gardenStart('gift'),
+  }))
+  disposers.push(()=>{
+    if(location.hash!==hash)return
+    history.replaceState(null,'',location.pathname+location.search)
+  })
+  return true
+}
+function homePost(index,now,state){
+  if(!memoryOn()||prefs().gentle===false)return
+  return visitingNote(index,memories.read(),memories.plans.read(),favorites.read(),state,now)
+}
+function openVisitor(id) {
+  const now=new Date(), active=store
+  const lookup=()=>active===store && homePost(bookIndex(),new Date(),readFollowState('echo-follow/'+scope()))
+  const past=lookup()
+  if(!past||past.row.id!==id)return panel?.refreshIdle?.()
+  const area=modal('花园来信')
+  el('modal').classList.add('garden-dialog')
+  const valid=()=>{
+    const next=lookup()
+    return next?.row.id===id&&next.row.content===past.row.content
+  }
+  updateGarden=()=>{if(!valid())el('modal').close()}
+  disposers.push(showVisitor(area,past,{
+    read:()=>valid() ? fromMemory(past.row,()=>openVisitor(id),'回到花园来信') : el('modal').close(),
+    putAway:()=>{
+      try{localStorage.setItem('echo-visitor/'+scope(),now.toLocaleDateString('sv-SE'))}catch{}
+      el('modal').close()
+      panel?.refreshIdle?.()
+    },
+    answer:()=>{
+      if(!valid())return el('modal').close()
+      openComposer({followUp:{id,kind:'sequel',question:past.label+' · '+shortQuote(past.row.content,75)}})
+    },
+  }))
+}
+
 function todayActions(active) {
   let saving=false
   // Keep only the ID. A reload can resume the same quick note, never the
@@ -428,15 +543,22 @@ function todayActions(active) {
       else localStorage.removeItem(marker)
     } catch {}
   }
-  let offset=0
-  return (past) => {
+  let offset=0,previousCount,previousDay
+  return (past,now,hasLetter) => {
+    const flowers=currentPlants(now)
+    // Using today's count here would undo a one-day advance at midnight.
+    if(previousCount!==flowers.length||previousDay!==now.toDateString())offset=0
+    previousCount=flowers.length
+    previousDay=now.toDateString()
     const saved=rows.find(row=>row.id===stampId && !row.openAt && isMoodOnly(row) &&
       new Date(row.time).toDateString()===new Date().toDateString())
     return {
       saved, letters:()=>openLetters(),
       review:()=>openReview(),memory:()=>openMemories(),
       album:()=>openAlbum(past), past,
-      inspire(next) { return dailyOpening(new Date(), next ? ++offset : offset) },
+      flowers,garden:openGarden,hasLetter,visit:()=>openVisitor(past.row.id),
+      welcome:!rows.length?firstLetter:null,
+      inspire(next) { return openingRound(now,flowers.length,next?++offset:offset,!flowers.length) },
       writer:(slot,options)=>editor(slot,'add',active,{
         ...options,inline:true,quick:saved,initialMood:saved?.mood,
       }),
@@ -534,10 +656,16 @@ function showReceipt(row,added=false) {
   let questionDate
   const area=modal(added?'又多记了一句':'记下来了')
   el('modal').classList.add('receipt-dialog','moment-receipt')
+  const plant=plantsFor([row],memories.read().hidden)[0]
+  const bloom=plant&&bloomButton(plant,added,()=>openGarden({highlight:row.id}))
+  if(bloom){
+    el('close').before(bloom)
+    disposers.push(()=>bloom.remove())
+  }
   const index=bookIndex()
   const previousNotes=priorNotes(index,row)
   disposers.push(mountReceipt(area,row,{
-    added, album:()=>openAlbum(), origin:originButton(row),
+    added,bloom,single:plant&&!plant.full,album:()=>openAlbum(), origin:originButton(row),
     print:()=>printMoment(row),
     read:()=>detail(sourceForEdit(row)),
     bookmark:bookmark(row,favorites.read(),toggleMark),
@@ -890,6 +1018,7 @@ function forget(id) {
 }
 function syncUI() {
   syncCare()
+  updateGarden?.()
   discoverView?.update(rows)
   armTimer()
   const due = dueCapsules(rows)
@@ -1196,13 +1325,15 @@ async function showDrafts() {
   }
   list.append(elem('small','草稿只保存在这台设备上，不会出现在分享卡和备份里。'))
 }
-function openComposer({ mode = 'diary', followUp, entryDate, prompt, inspiration, resumeSlot, letterId } = {}) {
+function openComposer({ mode = 'diary', followUp, entryDate, prompt, inspiration, resumeSlot, letterId, gardenSource } = {}) {
+  if(resumeSlot?.startsWith('garden/'))gardenSource=resumeSlot.slice(7)
+  if(gardenSource==='gift')inspiration='看到这束花时，你第一个想起了谁？'
   if (showingExamples) navigate('echo')
   const title = (mode) => mode === 'capsule' ? '写给未来的自己' : entryDate ? '补写日记' : followUp?.kind === 'sequel' ? '写下后续' : followUp ? '告诉小云朵' : prompt ? '给小云朵回信' : '记一条心情'
   const area = modal(title(mode))
   el('modal').classList.add('voice-sheet')
   const composer = editor(area, 'add', store, {
-    followUp, entryDate, prompt, inspiration, resumeSlot, letterId,
+    followUp, entryDate, prompt, inspiration, resumeSlot, letterId, gardenSource,
     startSealed: mode === 'capsule',
     onModeChange(next) {
       el('mt').textContent = title(next)
@@ -1313,11 +1444,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       const choices=index.choices
       const selected=state.done||state.until>+now?null:
         (choices.find(c=>c.id===state.id)||choices[0])
-      const past=postOnThisDay(index.notes,now,{
-        favorites:favorites.read(),skip:new Set([...choices.map(v=>v.id),saved.id,
-          ...index.threads.flatMap(t=>t.sources.slice(0,-1).map(r=>r.id)),
-          ...memories.plans.read().map(p=>p.id)]),
-      })
+      const past=homePost(index,now,saved)
+      const hasLetter=!!past&&!selected&&localStorage.getItem('echo-visitor/'+scope())!==date
       if (selected && state.id!==selected.id) {
         try{localStorage.setItem(key,JSON.stringify({date,id:selected.id}))}catch{}
       }
@@ -1343,7 +1471,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       }
       const prepared=followUp&&modelMode()!=='off'&&plannedQuestions.has(followUp.id)
       const ready=prepared?plannedQuestions.due(followUp.sources.at(-1),followUp.at,now):null
-      const current=screen=showToday(root,data,followUp,null,actions(past))
+      const current=screen=showToday(root,data,followUp,null,actions(past,now,hasLetter))
       ready?.then(value=>{
         if (value&&screen===current&&active===store&&!current.editor.isActive())
           current.setCheckIn(value)
@@ -1358,6 +1486,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
     update(rows)
     panel = {
       update, complete:()=>update(rows,true), refreshIdle:()=>update(rows),
+      canStart:()=>screen.canStart(),begin:starter=>screen.begin(starter),
       isRecording:()=>screen?.editor.isRecording(),
       resume(slot) {
         if(slot!==(screen.followId?'follow/'+screen.followId:'moment')) return false
@@ -1548,7 +1677,11 @@ async function initialize() {
   navigate(page)
   await refresh()
   const tab=new URLSearchParams(location.search).get('tab')
+  window.addEventListener('hashchange',openIncomingGift)
+  if(openIncomingGift())return
+  if(tab==='flowers'&&!el('modal').open)return openGarden({shop:true})
   if(store&&!el('modal').open){
+    if(tab==='garden')openGarden()
     if(tab==='review')openReview()
     if(tab==='cloud')openMemories()
     if(tab==='story')openCloudTrial()

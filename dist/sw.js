@@ -22,8 +22,9 @@ const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostn
   self.location.search === '?shell=1'
 if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
   const prefix = 'echo-diary-shell-'
-  const cacheName = prefix + 'v7'
+  const cacheName = prefix + 'v8'
   const paths = new Set([
+    '/garden.js','/garden-scene.js','/garden-model.js','/garden.css','/seeds.js','/botany.js','/visitors.js','/bouquet.js','/bouquet.css',
     '/threads.js','/memory-view.js','/companion-memory.js','/companion-ai.js','/companion.css','/device-companion.js','/life-review.js','/life-review.css','/care-push.js',
     '/lookup.css','/lookup.js','/discover.css','/discover.js','/participation.js','/participation-view.js',
     '/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
@@ -86,7 +87,7 @@ if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
     // Notification and discovery links start the same shell. No URL parameters
     // go to the cache or the network, the app reads this tab from location.
     if (url.href !== url.origin + url.pathname &&
-        !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly','?tab=review','?tab=cloud','?tab=story','?tab=care'].includes(url.search))) return
+        !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly','?tab=review','?tab=cloud','?tab=story','?tab=care','?tab=garden','?tab=flowers'].includes(url.search))) return
     const path = url.pathname === '/index.html' ? '/' : url.pathname
     if (!paths.has(path)) return
 
