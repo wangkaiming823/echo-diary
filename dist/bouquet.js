@@ -227,6 +227,19 @@ export async function drawBouquet(canvas,flowers,captionIndex=0) {
   return true
 }
 
+// HTML canvas encoding can wait for idle frames for several seconds on a
+// motionless screen. Snapshot each dedication so later edits cannot race it.
+export async function bouquetPNG(canvas) {
+  if(typeof OffscreenCanvas!=='undefined' && OffscreenCanvas.prototype.convertToBlob) {
+    try {
+      const sheet=new OffscreenCanvas(canvas.width,canvas.height)
+      sheet.getContext('2d',{alpha:false}).drawImage(canvas,0,0)
+      return await sheet.convertToBlob({type:'image/png'})
+    } catch { /* Older WebViews may expose only a partial OffscreenCanvas. */ }
+  }
+  return new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+}
+
 export function openBouquet(flowers,{makeLink}={}) {
   const bunch=pickFlowers(flowers)
   if (!bunch.length) return ()=>{}
@@ -281,7 +294,7 @@ export function openBouquet(flowers,{makeLink}={}) {
     hint.textContent='正在包花…'
     try {
       if (!await drawBouquet(preview,bunch,i) || !current()) return
-      const blob=await new Promise(resolve=>preview.toBlob(resolve,'image/png'))
+      const blob=await bouquetPNG(preview)
       if (!current()) return
       if (!blob) throw Error()
       ready=new File([blob],'回声花束.png',{type:'image/png',lastModified:0})

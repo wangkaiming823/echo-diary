@@ -3,7 +3,7 @@ import {dateLabel,shortQuote,dayNumber} from './companion-memory.js'
 import {flowerNames} from './botany.js'
 import {visitorSvg,visitorNames} from './visitors.js'
 import {flowerImage,landscape} from './garden-scene.js'
-import {openBouquet,drawBouquet} from './bouquet.js'
+import {openBouquet,drawBouquet,bouquetPNG} from './bouquet.js'
 import {encodeGift,bouquetSelection} from './garden-model.js'
 
 const elem=(tag,cls,value)=>{
@@ -193,9 +193,9 @@ export function mountGift(area,gift,{reply,start,welcome}) {
         card.replaceChildren(preview,copy,actions)
         return
       }
-      const blob=await new Promise(resolve=>preview.toBlob(resolve,'image/png'))
-      if(!card.isConnected||!blob)throw Error()
+      let blob
       const save=button('保存图片','',()=>{
+        if(!blob)return
         const url=URL.createObjectURL(blob)
         const link=document.createElement('a')
         link.href=url
@@ -203,9 +203,17 @@ export function mountGift(area,gift,{reply,start,welcome}) {
         link.click()
         setTimeout(()=>URL.revokeObjectURL(url),10000)
       })
+      save.disabled=true
       actions.replaceChildren(save,button('回赠一束','garden-main',reply))
       card.replaceChildren(preview,actions,button('写下收花的这一刻 ›','gift-write',start))
+      blob=await bouquetPNG(preview)
+      if(blob)save.disabled=false
+      else save.textContent='暂时无法保存'
     } catch {
+      if(preview.isConnected){
+        actions.firstElementChild.textContent='暂时无法保存'
+        return
+      }
       unwrap.disabled=false
       unwrap.textContent='重新拆开'
     }
