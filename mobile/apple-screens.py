@@ -13,6 +13,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent
+CAPTURE_SECONDS = 30 * 60  # Leave time for builds, cleanup and upload in the 40 min CI job.
 SCENES = ("today", "echo", "calendar", "capsules", "review")
 MODELS = {
     "iphone": (("iPhone 17 Pro Max", "iPhone 16 Pro Max"), (1320, 2868)),
@@ -121,18 +122,27 @@ def ready(marker, scene):
     raise TimeoutError("No READY signal from Capacitor within 65 seconds")
 
 
-def capture(udid, app, app_id, dest, scene, expected):
+def capture(udid, app, app_id, dest, scene, expected, deadline):
+    def budget(seconds):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Simulator capture budget exhausted")
+        return min(remaining, seconds)
+
     with tempfile.TemporaryDirectory(prefix="echo-shot-") as temp:
         copy, marker = instrument(app, Path(temp), scene)
-        sim("install", udid, str(copy))
+        sim("install", udid, str(copy), timeout=budget(120))
         try:
-            sim("launch", udid, app_id, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN")
-            container = Path(sim("get_app_container", udid, app_id, "data"))
+            sim("launch", udid, app_id, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                timeout=budget(120))
+            container = Path(sim("get_app_container", udid, app_id, "data", timeout=budget(70)))
             ready(container / "Library/Caches" / marker, scene)
             # Let the simulator finish compositing its launch transition.
             time.sleep(0.7)
             png = Path(temp) / "screen.png"
-            sim("io", udid, "screenshot", "--type=png", str(png))
+            # The first framebuffer read on a cold hosted runner can stall
+            # even though the WebView has already reported a completed scene.
+            sim("io", udid, "screenshot", "--type=png", str(png), timeout=budget(150))
             rgb = Path(temp) / "opaque-rgb.png"
             run("node", str(ROOT / "apple-screens.mjs"), dest.name, str(png), str(rgb))
             data = rgb.read_bytes()
@@ -158,7 +168,11 @@ def warn(context, error):
     print("::warning::" + context + " " + " ".join(str(error).splitlines())[:700], flush=True)
 
 
-def capture_family(family, app, app_id, out, item):
+def capture_family(family, app, app_id, out, item, deadline=None):
+    if deadline is None:
+        deadline = time.monotonic() + CAPTURE_SECONDS
+    if deadline - time.monotonic() < 120:
+        raise TimeoutError("Insufficient time to start another simulator")
     dest = out / family
     dest.mkdir(exist_ok=True)
     if any(dest.glob("*.png")):
@@ -172,7 +186,7 @@ def capture_family(family, app, app_id, out, item):
         # optional once it is booted; the app must still signal READY itself.
         started = time.monotonic()
         try:
-            sim("bootstatus", udid, "-b", timeout=540)
+            sim("bootstatus", udid, "-b", timeout=min(540, max(1, deadline-time.monotonic())))
         except subprocess.TimeoutExpired:
             owned = list_devices()["devices"].get(runtime, [])
             if not any(d["udid"] == udid and d.get("state") == "Booted" for d in owned):
@@ -182,12 +196,25 @@ def capture_family(family, app, app_id, out, item):
         sim("ui", udid, "appearance", "light", optional=True)
         sim("status_bar", udid, "override", "--time", "17:48", "--batteryLevel", "100",
             "--batteryState", "charged", "--wifiBars", "3", optional=True)
-        for scene in range(1, len(SCENES) + 1):
-            try:
-                item["images"].append(capture(udid, app, app_id, dest, scene, MODELS[family][1]))
-            except Exception as exc:
-                item["errors"].append(f"{scene} {exc}")
-                warn(f"{family} scene {scene}", exc)
+        pending = list(range(1, len(SCENES) + 1))
+        # Retry only failed scenes once, after the device has warmed up.
+        # Every retry uses a fresh bundle, install and unique READY marker.
+        for attempt in range(2):
+            retry = []
+            for scene in pending:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Capture budget exhausted before {family} scene {scene}")
+                try:
+                    item["images"].append(capture(udid, app, app_id, dest, scene, MODELS[family][1], deadline))
+                except Exception as exc:
+                    if not attempt:
+                        print("Will retry", family, scene, str(exc)[:350], flush=True)
+                        retry.append(scene)
+                    else:
+                        item["errors"].append(f"{scene} {exc}")
+                        warn(f"{family} scene {scene}", exc)
+            pending = retry
+        item["images"].sort(key=lambda image: image["name"])
     finally:
         try:
             sim("shutdown", udid, optional=True)
@@ -208,11 +235,12 @@ def main():
     app_id = info["CFBundleIdentifier"]
     os.environ["SIMCTL_CHILD_TZ"] = "Asia/Shanghai"
     out.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + CAPTURE_SECONDS
     report = {"bundle": app_id, "source": "iOS Simulator, synthetic diary entries only"}
     for family in MODELS:
         item = report[family] = {"images": [], "errors": []}
         try:
-            capture_family(family, app, app_id, out, item)
+            capture_family(family, app, app_id, out, item, deadline)
         except Exception as exc:
             item["errors"].append(str(exc))
             warn(family, exc)
