@@ -54,7 +54,7 @@ function pickExcerpt(records) {
   for (const row of records) {
     const content = typeof row.content === 'string' && row.content.trim()
     if (!content || quickStamp.test(content) || isPrivateMoment(content)) continue
-    const sentence = content.split(/(?<=[。！？!?])|\n/u).map(s => s.trim())
+    const sentence = content.replace(/[。！？!?]/gu,'$&\n').split('\n').map(s => s.trim())
       .find(s => s.length >= 3 && s.length <= 42 && !quickStamp.test(s))
     if (!sentence) continue
     latest = { row, sentence }

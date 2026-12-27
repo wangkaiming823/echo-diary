@@ -472,6 +472,49 @@ export function appendRecordMedia(parent, record) {
   return () => urls.forEach(url => URL.revokeObjectURL(url))
 }
 
+// Confirm separately so that cancelling preserves an unsaved reply and an
+// unopened capsule can be discarded without ever loading its private contents.
+function capsuleDelete(box, options, getRecord, state) {
+  if (!options.onDeleteCapsule) return null
+  return action('删除这颗胶囊', () => {
+    const row = getRecord()
+    const confirm = el('dialog', undefined, 'rf-delete-confirm')
+    confirm.setAttribute('aria-label', '删除这颗胶囊？')
+    const status = el('p')
+    status.setAttribute('role', 'status')
+    const cancel = action('取消', () => confirm.close())
+    const remove = action('确认删除', async () => {
+      if (!box.open || remove.disabled) return
+      cancel.disabled = remove.disabled = true
+      status.textContent = '正在删除…'
+      try {
+        await options.onDeleteCapsule(row, state)
+        confirm.close()
+        box.close()
+      } catch (error) {
+        cancel.disabled = false
+        status.textContent = error?.message || '删除失败，请重新打开胶囊。'
+        cancel.focus()
+      }
+    }, 'rf-delete-submit')
+    const buttons = el('div')
+    buttons.append(cancel, remove)
+    confirm.append(el('h2', '删除这颗胶囊？'),
+      el('p', state === 'opened' ? '信件、附件和回信将一起删除，无法恢复。' :
+        '信件和附件会直接删除，不会拆开，且无法恢复。'),status,buttons)
+    const dismiss = () => confirm.close()
+    box.addEventListener('close',dismiss)
+    confirm.oncancel = event => { if (cancel.disabled) event.preventDefault() }
+    confirm.onclose = () => {
+      box.removeEventListener('close',dismiss)
+      confirm.remove()
+    }
+    document.body.append(confirm)
+    confirm.showModal()
+    cancel.focus()
+  }, 'rf-delete')
+}
+
 function showLetter(box, record, firstOpening, options) {
   const mood = moodOf(record)
   const frame = el('div', undefined, 'rf-letter-frame')
@@ -497,6 +540,7 @@ function showLetter(box, record, firstOpening, options) {
   const responseHeading = el('h3', '给当时的自己回一句')
   const response = el('div', undefined, 'rf-response')
   const status = el('p', undefined, 'rf-reply-status')
+  const remove = capsuleDelete(box, options, () => record, 'opened')
   status.setAttribute('role', 'status')
   present.append(responseHeading, response, status)
   let savedText = record.reply ?? record.response ?? ''
@@ -524,6 +568,7 @@ function showLetter(box, record, firstOpening, options) {
       const text = input.value.trim()
       if (save.disabled) return
       save.disabled = true
+      if (remove) remove.disabled = true
       input.readOnly = true
       status.textContent = '正在保存…'
       try {
@@ -538,6 +583,8 @@ function showLetter(box, record, firstOpening, options) {
         input.readOnly = false
         save.disabled = false
         status.textContent = error?.message || '回信未保存，请重试。'
+      } finally {
+        if (remove) remove.disabled = false
       }
     }, 'rf-primary')
     save.disabled = true
@@ -551,6 +598,7 @@ function showLetter(box, record, firstOpening, options) {
   renderReply(!savedText && Boolean(options.onReply))
   letter.append(past)
   if (savedText || options.onReply) letter.append(present)
+  if (remove) letter.append(remove)
   frame.append(letter)
   box.append(frame)
   if (
@@ -588,22 +636,8 @@ export async function openEchoCapsule(row, options, newDialog = modal) {
         `这颗胶囊将在 ${new Date(row.openAt).toLocaleString('zh-CN')} 打开。`,
       ),
     )
-    if (options.onDeleteSealed) {
-      const remove = action('删除这颗胶囊', async () => {
-        if (!window.confirm('确定删除这颗尚未拆开的胶囊？信件和附件将一并删除。')) return
-        remove.disabled = true
-        try {
-          await options.onDeleteSealed(row)
-          box.close()
-        } catch (error) {
-          remove.disabled = false
-          status.textContent = error?.message || '删除失败，请重试。'
-        }
-      }, 'rf-delete')
-      const status = el('p')
-      status.setAttribute('role', 'status')
-      box.append(remove, status)
-    }
+    const remove = capsuleDelete(box, options, () => row, 'sealed')
+    if (remove) box.append(remove)
     return
   }
   const firstOpening = !row.seen
@@ -749,12 +783,28 @@ export function mountEcho(root, options = {}) {
     root.prepend(demo)
   }
 
+  function newDialog(title) {
+    dialog?.close()
+    dialog = modal(title)
+    return dialog
+  }
   function openCapsule(row) {
-    return openEchoCapsule(row, options, title => {
-      dialog?.close()
-      dialog = modal(title)
-      return dialog
-    })
+    return openEchoCapsule(row, options, newDialog)
+  }
+  function showReady(row) {
+    const box = newDialog('胶囊到时间了')
+    box.dataset.readyId = row.id
+    const open = action('拆开胶囊', () => openCapsule(row), 'rf-primary')
+    box.append(el('p', '写于 ' + new Date(row.time).toLocaleString('zh-CN'), 'rf-muted'), open)
+    const remove = capsuleDelete(box, options, () => row, 'ready')
+    if (remove) box.append(remove)
+    open.focus()
+  }
+  function inspectCapsule(row) {
+    // The arrival banner opens the oldest letter directly. In the field the
+    // author can instead choose a specific unopened letter to discard.
+    if (options.onDeleteCapsule && !row.seen && isOpen(row)) showReady(row)
+    else openCapsule(row)
   }
   function detail(row) {
     if (row.openAt) openCapsule(row)
@@ -774,15 +824,10 @@ export function mountEcho(root, options = {}) {
     if (dialog?.open && dialog.dataset.sealedId) {
       const current = rows.find(row => row.id === dialog.dataset.sealedId)
       if (!current) dialog.close()
-      else if (isOpen(current)) {
-        delete dialog.dataset.sealedId
-        dialog.querySelector('h2').textContent = '胶囊到时间了'
-        dialog.setAttribute('aria-label', '胶囊到时间了')
-        dialog.querySelectorAll(':scope > :not(header)').forEach(node => node.remove())
-        const open = action('拆开胶囊', () => openCapsule(current), 'rf-primary')
-        dialog.append(open)
-        open.focus()
-      }
+      else if (isOpen(current)) showReady(current)
+    } else if (dialog?.open && dialog.dataset.readyId) {
+      const current = rows.find(row => row.id === dialog.dataset.readyId)
+      if (!current || current.seen || !isOpen(current)) dialog.close()
     }
     setCapsuleBadge(badge, count)
     capsules.setAttribute('aria-label', count ? `胶囊，${count} 颗到期未拆` : '胶囊')
@@ -793,7 +838,7 @@ export function mountEcho(root, options = {}) {
       mode = next
       for (const [key,button] of controls) button.setAttribute('aria-pressed',String(key === mode))
       if (mode === 'capsules') {
-        panel = mountCapsules(area, {...options, rows}, openCapsule)
+        panel = mountCapsules(area, {...options, rows}, inspectCapsule)
         return
       }
       if (mode === 'calendar') {

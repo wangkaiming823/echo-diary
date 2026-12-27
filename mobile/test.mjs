@@ -17,6 +17,12 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
     for(const [,file] of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(read(dir+'/'+file))
     assert.ok(!readdirSync(dir,{recursive:true}).some(name=>/server|\.openai|\.env|\.map$/.test(name)))
     assert.ok(read(dir+'/app.js').includes('echo-offline'))
+    assert.ok(html.includes("connect-src 'none'"))
+    assert.ok(html.includes('class="phone-frame" hidden'))
+    assert.ok(!html.includes('<script type="module" src="./app.js"'))
+    for(const file of readdirSync(dir).filter(f=>f.endsWith('.js'))) {
+      assert.doesNotMatch(read(dir+'/'+file),/\(\?<[=!]/,'RegExp lookbehind requires a newer WebKit in '+file)
+    }
   })
 }
 

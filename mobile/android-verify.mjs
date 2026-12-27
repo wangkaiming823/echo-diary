@@ -39,6 +39,7 @@ for (const key of permissions) assert.ok(allowed.has(key),'Unexpected permission
 const entries = run('unzip',['-Z1',apk]).toString().trim().split('\n')
 assert.equal(entries.length,new Set(entries).size,'Duplicate ZIP names')
 assert.ok(entries.includes('classes.dex'))
+assert.ok(!entries.some(e=>/^assets\/public\/(scene(?:-start)?|capture-signal)\.js$/.test(e)),'Screenshot helpers in release package')
 for (const name of entries) {
   assert.doesNotMatch(name,/(^|\/)(?:Test|\.env|node_modules|\.openai|preview\.(?:pass|p12)|google-services\.json)(?:[.\/]|$)|\.(?:jks|keystore|p12|p8|pem|cer|csr|mobileprovision)$/i)
 }

@@ -282,9 +282,23 @@
 .rf-delete {
   color: #88444b;
   background: transparent;
+  justify-self: center;
+  min-height: 44px;
   text-decoration: underline;
   text-underline-offset: .2em;
 }
+.rf-delete-confirm {
+  width: min(340px, calc(var(--phone-width) - 36px));
+  background: #fffdf7;
+}
+.rf-delete-confirm > div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rf-delete-confirm [role='status']:empty { display: none; }
+.rf-delete-confirm button { flex: 1 0 auto; min-height: 44px; }
+.rf-delete-confirm .rf-delete-submit { background: #91434a; color: white; }
 .rf-attachment {
   margin: 14px 0 0;
 }

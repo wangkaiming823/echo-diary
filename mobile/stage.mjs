@@ -1,5 +1,8 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
+import { createHash } from 'node:crypto'
+const policy = article('privacy','policy')
+const policyVersion = createHash('sha256').update(policy).digest('hex').slice(0,16)
 const files = [
   'icon-192.png','garden.js','garden-scene.js','garden-model.js','garden.css','profile.css','botany.js','visitors.js','bouquet.js','bouquet.css',
   'threads.js','memory-view.js','companion-memory.js','companion-ai.js','companion.css','device-companion.js','life-review.js','life-review.css','care-push.js',
@@ -32,11 +35,11 @@ for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
   </head>`)
     .replace('<div class="phone-frame">','<div class="phone-frame" hidden>')
     .replace('<script type="module" src="./app.js"></script>',`<dialog id="mobilePrivacy" aria-labelledby="privacyTitle"></dialog>
-    <template id="policyTemplate">${article('privacy','policy')}</template>
+    <template id="policyTemplate">${policy}</template>
     <template id="helpTemplate">${article('support','help')}</template>
     <template id="licenseTemplate">${licenses(native)}</template>
     <script src="./erase.js"></script>
-    <script src="./privacy.js" data-version="2026-12-27.1" data-bridge-src="./${bridge}.js" data-app-src="./app.js" data-module="${native?'yes':'no'}"></script>`)
+    <script src="./privacy.js" data-version="${policyVersion}" data-bridge-src="./${bridge}.js" data-app-src="./app.js" data-module="${native?'yes':'no'}"></script>`)
   if (!html.includes('policyTemplate') || html.includes('<script type="module"')) throw Error('Unexpected app boot script')
   writeFileSync(out+'/index.html',html)
 }

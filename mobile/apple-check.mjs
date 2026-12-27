@@ -54,7 +54,7 @@ if(!bundle) {
   for(const {buildSettings:settings} of configs) {
     assert.equal(settings.PRODUCT_BUNDLE_IDENTIFIER,appId)
     assert.equal(settings.TARGETED_DEVICE_FAMILY,'1,2')
-    assert.ok(parseFloat(settings.IPHONEOS_DEPLOYMENT_TARGET)>=15)
+    assert.ok(parseFloat(settings.IPHONEOS_DEPLOYMENT_TARGET)>=15.4)
   }
   const resources=target.buildPhases.map(id=>objects[id]).find(x=>x.isa==='PBXResourcesBuildPhase')
   const paths=resources.files.map(id=>objects[objects[id].fileRef].path)
@@ -76,6 +76,7 @@ if(!bundle) {
 } else {
   assert.equal(info.CFBundleIdentifier,appId)
   assert.equal(info.DTPlatformName,sdk)
+  assert.ok(parseFloat(info.MinimumOSVersion)>=15.4,'The privacy dialog requires iOS 15.4 or newer')
   assert.notEqual(info.CAPACITOR_DEBUG,'true')
   for (const field of ['CFBundleShortVersionString','CFBundleVersion']) {
     assert.match(info[field],/^\d+(?:\.\d+){0,2}$/,field)

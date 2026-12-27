@@ -1,6 +1,6 @@
 # 回声日记 · iOS 构建与验收
 
-项目在 `ios/App/App.xcodeproj`，共享方案为 `App`。首版面向 iOS 15 及以上的 iPhone 和 iPad，当前版本号为 1.0。包标识 `com.wangkaiming.echodiary` 是工程默认值，需要在发行主体名下确认可注册。脚本不会注册应用、签订协议或向 Apple 发送构建。
+项目在 `ios/App/App.xcodeproj`，共享方案为 `App`。首版面向 iOS 15.4 及以上的 iPhone 和 iPad，当前版本号为 1.0。包标识 `com.wangkaiming.echodiary` 是工程默认值，需要在发行主体名下确认可注册。脚本不会注册应用、签订协议或向 Apple 发送构建。
 
 ## 准备环境
 

@@ -17,6 +17,8 @@ print(max(apps)[1]/"Contents/Developer" if apps else "/Applications/Xcode.app/Co
     xcodebuild -version
     npm ci --no-audit --no-fund
     npm run stage
+    node store-materials.mjs check
+    node --test test.mjs
     npx --no-install cap sync ios
     ./apple-build.sh unsigned-archive "$work/ios"
     tar -czf "$OUT/EchoDiary-unsigned.xcarchive.tar.gz" -C "$work/ios/unsigned" EchoDiary.xcarchive
@@ -31,6 +33,8 @@ print(max(apps)[1]/"Contents/Developer" if apps else "/Applications/Xcode.app/Co
     java -version
     npm ci --no-audit --no-fund
     npm run stage
+    node store-materials.mjs check
+    node --test test.mjs android-store.test.mjs harmony-release.test.mjs
     npx --no-install cap sync android
     ./android-release.sh
     cp android/app/build/outputs/apk/release/app-release-unsigned.apk "$OUT/EchoDiary-unsigned.apk"

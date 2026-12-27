@@ -48,6 +48,14 @@ function paint(file,width,height=width,scale=1,encode=image=>image.asPng()) {
     </g></svg>`
   writeFileSync(file,encode(new Resvg(svg).render()))
 }
+if (process.argv[2] === '--store') {
+  const dir = process.argv[3]
+  if (!dir) throw Error('node icons.mjs --store OUTPUT_DIRECTORY')
+  for (const [target,size] of Object.entries({apple:1024,harmony:1024,android:216})) {
+    paint(dir+'/'+target+'-'+size+'.png',size,size,1,rgbPNG)
+  }
+  process.exit(0)
+}
 paint(ios+'AppIcon.appiconset/AppIcon-512@2x.png',1024,1024,1,rgbPNG)
 if (process.argv.includes('--ios-icon-only')) process.exit(0)
 paint('harmony/AppScope/resources/base/media/app_icon.png',512)

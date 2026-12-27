@@ -907,20 +907,32 @@ function capsuleActions(active) {
   return {
     isOpen: openRecord,
     onDetail: detail,
-    onDeleteSealed: async (row) => {
+    onDeleteCapsule: async (row, expectedState) => {
       if (store !== active) throw Error('账号已切换，请重新打开胶囊')
       const current = rows.find(item => item.id === row.id)
-      if (!current || openRecord(current)) throw Error('胶囊状态已更新，请重新打开')
-      await active.remove(current)
+      if (!current?.openAt || isGuestExample(current) || current.openAt !== row.openAt ||
+          (current.revision ?? 0) !== (row.revision ?? 0) ||
+          (!openRecord(current) ? 'sealed' : current.seen ? 'opened' : 'ready') !== expectedState)
+        throw Error('胶囊状态已更新，请重新打开')
+      // remove also checks the account and revision in the actual write transaction.
+      try {
+        await active.remove(current)
+      } catch (error) {
+        if (store === active) await refresh().catch(problem)
+        throw error
+      }
       if (store !== active) return
       fetchVersion++
+      forget(current.id)
+      announcedDue.delete(current.id)
       rows = rows.filter(item => item.id !== current.id)
       syncUI()
       tell('胶囊已删除')
     },
     onOpen: async (row) => {
+      if (store !== active) throw Error('账号已切换，请重新打开胶囊')
       const current = rows.find((entry) => entry.id === row.id)
-      if (!current || !openRecord(current)) throw Error('胶囊仍在封存')
+      if (!current?.openAt || !openRecord(current)) throw Error('胶囊仍在封存')
       return current.seen ? current : patch(current, { seen: true })
     },
     onReply: (row, text) => patch(row, { response: text }),
@@ -1295,6 +1307,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
     root.append(
       ...(offline || !session ? [] : [button('登录云账号', cloudAuth)]),
       button('进入本机日记', localSwitch),
+      ...(offline && globalThis.echoPrivacy ? [button('隐私政策与帮助',globalThis.echoPrivacy)] : []),
     )
     return
   }
@@ -1599,7 +1612,7 @@ async function initialize() {
     if(tab==='garden')openGarden()
     if(tab==='review')openReview()
     if(tab==='cloud')openMemories()
-    if(tab==='story')openCloudTrial()
+    if(!offline&&tab==='story')openCloudTrial()
     if(tab==='care'&&!bookIndex().choices.length)openMemories()
   }
   if (store && !el('modal').open && (tab==='search' || (publicWeb && tab==='weekly')))

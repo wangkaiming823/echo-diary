@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 if [[ ${1:-} != --capture ]]; then
   [[ -n ${1:-} ]] || skip 'Missing artifact directory.'
   # All failures, including a slow image download, are non-fatal to the release.
-  if ! timeout --kill-after=20s 480s bash ./android-screens.sh --capture "$1"; then
+  if ! timeout --kill-after=20s 600s bash ./android-screens.sh --capture "$1"; then
     echo '::warning::Android emulator was unavailable or capture did not complete. Unsigned APK preserved.'
   fi
   exit 0
@@ -23,21 +23,36 @@ out=$(realpath "$2")
 sdk=${ANDROID_HOME:-}
 [[ "$sdk" == /usr/local/lib/android/sdk && -x "$sdk/platform-tools/adb" ]] ||
   skip 'Expected the runner-provided Android SDK.'
-[[ -c /dev/kvm ]] || skip 'KVM device absent.'
+[[ $(id -u) != 0 ]] || skip 'The emulator must run as the runner user.'
 [[ -z ${ANDROID_SERIAL:-} && -z ${ADB_SERVER_SOCKET:-} && -z ${ANDROID_ADB_SERVER_PORT:-} ]] ||
   skip 'Another adb target is configured.'
 group=()
-if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-  # Run just the emulator with the kvm group, never as root. No host ACL changes.
-  [[ $(stat -c %G /dev/kvm) == kvm && $(id -u) != 0 ]] || skip 'No KVM access.'
-  group=(sudo -n -u "$(id -un)" -g kvm)
-  "${group[@]}" test -w /dev/kvm || skip 'KVM group not accessible.'
+accel=off
+if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+  accel=on
+elif [[ -c /dev/kvm && $(stat -c %G /dev/kvm) == kvm && -x /usr/bin/setpriv ]]; then
+  # Hosted Ubuntu allows passwordless sudo for the system setpriv utility,
+  # but not "sudo -u runner -g kvm". Drop to the original UID and GID before
+  # launching anything, with only kvm as a supplementary group. Don't change
+  # the runner account, device permissions, udev rules or any system files.
+  group=(/usr/bin/sudo -n /usr/bin/setpriv --reuid "$(id -u)" --regid "$(id -g)"
+    --groups "$(stat -c %g /dev/kvm)" --no-new-privs --bounding-set=-all
+    --inh-caps=-all --ambient-caps=-all --)
+  if [[ $("${group[@]}" /usr/bin/id -u) == "$(id -u)" ]] &&
+      "${group[@]}" /usr/bin/test -w /dev/kvm; then
+    accel=on
+  else
+    group=()
+  fi
 fi
 
 work=$(mktemp -d "$RUNNER_TEMP/echo-shot.XXXXXXXX")
 pid=
 cleanup() {
-  if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+  if [[ -n "$pid" ]]; then
+    if owned; then device emu kill >/dev/null 2>&1 || true; fi
+    kill "$pid" 2>/dev/null || true
+  fi
   rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -79,6 +94,7 @@ if [[ -z "$image" || ! -x "$sdk/emulator/emulator" ]]; then
   echo 'Checking availability of an Android emulator under existing SDK terms.'
   if ! printf 'n\n' | timeout 130s env ANDROID_HOME="$root" ANDROID_SDK_ROOT="$root" \
       "$root/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$root" "${packages[@]}" >"$work/install.log" 2>&1; then
+    grep -Eio 'license not accepted|failed to find package|timeout|no space left|failed to download|network is unreachable|connection reset|unknown host|SSLHandshakeException' "$work/install.log" | sort -u || true
     skip 'Official image not available under the current terms or time limit.'
   fi
   sdk="$root"
@@ -124,13 +140,28 @@ PY
 serial="emulator-$port"
 device() { timeout 15s "$adb" -s "$serial" "$@"; }
 owned() {
-  kill -0 "$pid" 2>/dev/null &&
+  [[ -d /proc/$pid ]] &&
     [[ $(device emu avd name 2>/dev/null | tr -d '\r' | head -n1) == "$avd" ]]
 }
-"${group[@]}" env ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" \
-  ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" \
-  ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME" \
-  "$sdk/emulator/emulator" -avd "$avd" -port "$port" -accel on -gpu swiftshader_indirect \
+launch=(/usr/bin/env HOME="$HOME" USER="$(id -un)" ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+  ANDROID_USER_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME"
+  ANDROID_EMULATOR_HOME="$ANDROID_EMULATOR_HOME")
+if [[ $accel == on ]] && ! timeout 15s "${group[@]}" "${launch[@]}" \
+    "$sdk/emulator/emulator" -accel-check >"$work/accel.log" 2>&1; then
+  accel=off
+  group=()
+fi
+boot_limit=70
+if [[ $accel == off ]]; then
+  # The SDK requires an explicit opt-in for software CPU emulation.
+  echo 'KVM unavailable. Attempting one time-limited software boot.'
+  launch+=(ANDROID_I_WANT_MY_TCG=yes)
+  boot_limit=240
+fi
+echo "Starting disposable Android emulator with -accel $accel."
+timeout 15s "$adb" -s "$serial" start-server
+"${group[@]}" "${launch[@]}" \
+  "$sdk/emulator/emulator" -avd "$avd" -port "$port" -accel "$accel" -gpu swiftshader_indirect \
   -no-snapshot -no-window -no-audio -no-boot-anim -no-metrics \
   -camera-front none -camera-back none -cores 2 -timezone Asia/Shanghai >"$work/emulator.log" 2>&1 &
 pid=$!
@@ -172,14 +203,14 @@ testapk="$project/app/build/outputs/apk/debug/app-debug.apk"
 package=com.wangkaiming.echodiary.storetest
 "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$testapk" >"$work/badging"
 grep -qF "package: name='$package' " "$work/badging" || skip 'Unrecognized test package.'
-if ! kill -0 "$pid" 2>/dev/null || ! timeout 80s "$adb" -s "$serial" wait-for-device; then
+if [[ ! -d /proc/$pid ]] || ! timeout 80s "$adb" -s "$serial" wait-for-device; then
   grep -Ei '(^|[[:space:]])(error|fatal|panic)([ :]|$)' "$work/emulator.log" | tail -6 || true
   skip 'Emulator did not start.'
 fi
 owned || skip 'Wrong device. Refusing to interact.'
 boot=$SECONDS
 until [[ $(device shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do
-  (( SECONDS-boot < 70 )) || skip 'Boot timed out.'
+  (( SECONDS-boot < boot_limit )) || skip 'Boot timed out.'
   sleep 2
 done
 owned || skip 'Temporary device disappeared.'

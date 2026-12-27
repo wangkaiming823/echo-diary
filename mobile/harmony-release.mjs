@@ -6,6 +6,7 @@ import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
 
 const mobile = dirname(fileURLToPath(import.meta.url))
 const project = join(mobile,'harmony')
@@ -31,19 +32,47 @@ function filesForProject() {
     'entry/build-profile.json5','entry/hvigorfile.ts','entry/oh-package.json5',
     native+'module.json5',native+'ets/DiaryBridge.ets',native+'ets/pages/Index.ets',native+'ets/entryability/EntryAbility.ets',
     resources+'base/element/color.json',resources+'base/element/string.json',resources+'base/profile/main_pages.json',
-    raw+'index.html',raw+'vendor/lucide-LICENSE.txt',raw+'vendor/qrcode-LICENSE.txt',
+    raw+'index.html',raw+'vendor/lucide-LICENSE.txt',raw+'vendor/qrcode-LICENSE.txt',raw+'icon-192.png',
   ]
   const html=readFileSync(join(project,raw,'index.html'),'utf8')
-  if (!html.includes('name="echo-offline"') || !html.includes('./device.js') ||
-      !html.includes('./app.js') || html.includes('type="module"')) {
+  if (!html.includes('name="echo-offline"') || !html.includes('data-bridge-src="./device.js"') ||
+      !html.includes('data-app-src="./app.js"') || !html.includes('data-module="no"') ||
+      !html.includes('id="mobilePrivacy"') || !html.includes('id="policyTemplate"') ||
+      !html.includes('id="helpTemplate"') || !html.includes('id="licenseTemplate"') ||
+      !html.includes("connect-src 'none'") || html.includes('type="module"')) {
     throw Error('先在 mobile 目录运行 npm run stage，准备本地 ArkWeb 资源')
   }
-  for (const [,asset] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+  function addAsset(asset) {
     if (!/^\.\/[\w-]+\.(css|js|png|svg|html)$/.test(asset)) throw Error('未经审核的网页资源 ' + asset)
-    files.push(raw+asset.slice(2))
+    const name=raw+asset.slice(2)
+    if (files.includes(name)) return
+    files.push(name)
+    // Stylesheets may import other styles or reference local images.
+    if (!name.endsWith('.css')) return
+    const css=readFileSync(join(project,name),'utf8')
+    for (const [,url] of css.matchAll(/(?:url\(\s*|@import\s+(?!url\())["']?([^"'()\s;]+)/gi)) {
+      if (url.startsWith('data:') || url.startsWith('#')) continue
+      addAsset(url)
+    }
   }
-  if (!readFileSync(join(project,raw,'device.js')).equals(readFileSync(join(mobile,'device.js')))) {
-    throw Error('原生桥已更新，请先运行 npm run stage')
+  for (const [,asset] of html.matchAll(/(?:src|href)="([^"]+)"/g)) addAsset(asset)
+  const shell = ['device.js','privacy.js','privacy.css','erase.js','native-layout.css']
+  for (const file of shell) {
+    if (!files.includes(raw+file) || !readFileSync(join(project,raw,file)).equals(readFileSync(join(mobile,file)))) {
+      throw Error('安装版资源未更新，请先运行 npm run stage 生成 ' + file)
+    }
+  }
+  for (const name of files.filter(path=>path.startsWith(raw))) {
+    const file=name.slice(raw.length)
+    if (shell.includes(file) || file==='index.html' || file==='app.js') continue
+    if (!readFileSync(join(project,name)).equals(readFileSync(join(mobile,'../dist',file)))) {
+      throw Error('静态资源未更新，请先运行 npm run stage 生成 ' + file)
+    }
+  }
+  const bundle=buildSync({absWorkingDir:mobile,entryPoints:['../dist/app.js'],
+    outfile:join(project,raw,'app.js'),bundle:true,write:false}).outputFiles[0].contents
+  if (!readFileSync(join(project,raw,'app.js')).equals(bundle)) {
+    throw Error('日记代码已更新，请先运行 npm run stage')
   }
   // The ArkWeb entry is fully bundled. Only referenced assets and the
   // third-party licenses are needed, not individual unbundled source modules.
