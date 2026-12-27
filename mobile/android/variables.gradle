@@ -1,4 +1,6 @@
 ext {
+    // Filesystem and notifications must use one Kotlin compiler and metadata version.
+    kotlin_version = '2.2.20'
     minSdkVersion = 24
     compileSdkVersion = 36
     targetSdkVersion = 36
