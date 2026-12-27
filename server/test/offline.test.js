@@ -171,7 +171,7 @@ test('a new worker takes over only after all offline files are stored',async()=>
   assert.deepEqual(new Set(state.activatedWith),new Set(files.keys()))
   for (const path of ['/','/today.js','/moments.js','/stamps.js','/vignettes.js',
     '/moments.css','/moment-print.js','/moment-print.css',
-    '/garden.js','/garden.css','/garden-scene.js','/garden-model.js','/seeds.js',
+    '/garden.js','/garden.css','/garden-scene.js','/garden-model.js','/profile.css',
     '/botany.js','/visitors.js','/bouquet.js','/bouquet.css']) assert.ok(state.activatedWith.includes(path))
   const failed=worker()
   failed.state.failedWrite='/moments.js'

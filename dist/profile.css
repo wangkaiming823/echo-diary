@@ -1,0 +1,108 @@
+/* One edit target, then a single list of settings. */
+.profile-page {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.profile-page .profile-identity {
+  background: transparent;
+  border: 0;
+  padding-inline: 6px;
+}
+.profile-identity summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 14px;
+  list-style: none;
+}
+.profile-identity summary::-webkit-details-marker {
+  display: none;
+}
+.profile-identity .profile-avatar {
+  flex-basis: 62px;
+  height: 62px;
+}
+.profile-identity .profile-avatar svg {
+  width: 30px;
+  height: 30px;
+}
+.profile-bio {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  font-weight: 400;
+}
+.profile-bio strong {
+  font-size: 1.2rem;
+}
+.profile-bio small {
+  font-size: .825rem;
+  color: #616d60;
+}
+.profile-pencil {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--profile-surface);
+  color: #526954;
+}
+.profile-pencil svg {
+  width: 17px;
+  height: 17px;
+}
+.profile-menu {
+  background: var(--profile-surface);
+  border: 1px solid #e8e7dc;
+  border-radius: 20px;
+  padding-inline: 16px;
+}
+.profile-menu > .pref,
+.profile-menu > .profile-row {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+.profile-menu > * + :is(.pref, .profile-row) {
+  border-top: 1px solid #eeeee5;
+}
+.profile-menu .profile-row {
+  min-height: 56px;
+  font-size: .98rem;
+}
+.profile-menu .pulse-control {
+  grid-template-columns: 22px minmax(0,1fr) auto;
+}
+.profile-menu .pulse-control small {
+  font-size: .8rem;
+  font-weight: 400;
+}
+.profile-page label {
+  grid-template-columns: minmax(0,1fr);
+}
+.profile-page p:empty,
+.profile-bio small:empty {
+  display: none;
+}
+.profile-page .profile-more > button,
+.profile-page .profile-more .rf-export {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 10px 0 10px 34px;
+  text-align: left;
+  font-size: .9rem;
+  font-weight: 400;
+  color: #475d4b;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 360px) {
+  .profile-page { gap: 8px; }
+  .profile-identity summary { gap: 10px; }
+  .profile-identity .profile-avatar { flex-basis: 48px; height: 48px; }
+  .profile-menu .profile-row { min-height: 50px; }
+}

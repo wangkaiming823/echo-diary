@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {plantsFor,visitingNote,encodeGift,decodeGift,bouquetSelection} from '../../dist/garden-model.js'
-import {openingRound,choiceIcon} from '../../dist/seeds.js'
+import {dailyOpening} from '../../dist/moments.js'
 import {flowerNames,flowerSvg} from '../../dist/botany.js'
 import {visitorNames,visitorSvg} from '../../dist/visitors.js'
 import {companionMemory,eligible} from '../../dist/companion-memory.js'
@@ -63,27 +63,17 @@ test('a postmark never opens a pending plan or a dismissed, hidden, scheduled or
   }
 })
 
-test('the daily deck has 30 choices and a new face across both a save and midnight',()=>{
-  const first=openingRound(today,0,0,true)
-  assert.deepEqual(first.choices.map(c=>c.name),['重播','暂停','快进'])
-  const seen=new Set()
-  for(let i=0;i<10;i++) {
-    const round=openingRound(today,0,i*2,true)
-    assert.equal(round.choices.length,3)
-    assert.equal(openingRound(today,0,i*2+1,true).choices,undefined)
-    for(const c of round.choices) {
-      seen.add(c.question)
-      assert.ok(c.placeholder.length)
-      assert.ok(choiceIcon(c.icon).includes('svg'))
-    }
+test('the writing desk offers one question at a time without selecting a mood or prefilling a diary',()=>{
+  const questions=new Set()
+  for(let i=0;i<24;i++){
+    const start=dailyOpening(today,i)
+    assert.deepEqual(Object.keys(start).sort(),['id','placeholder','question'])
+    assert.ok(start.placeholder && start.question)
+    assert.notEqual(start.question,dailyOpening(today,i+1).question)
+    questions.add(start.question)
   }
-  assert.equal(seen.size,30)
-  for(let count=1;count<23;count++){
-    const saved=openingRound(today,count)
-    assert.notEqual(saved.question,openingRound(today,count+1).question)
-    assert.notEqual(saved.question,openingRound(tomorrow,count).question)
-  }
-  assert.doesNotMatch(choiceIcon('<script>'),/script/)
+  assert.equal(questions.size,24)
+  assert.notEqual(dailyOpening(today).question,dailyOpening(tomorrow).question)
 })
 
 test('a gift link allows only flower choices and a fixed wish, never a record or metadata',()=>{

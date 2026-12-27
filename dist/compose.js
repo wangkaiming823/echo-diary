@@ -472,7 +472,7 @@ export function mountComposer(root, options) {
   prompt.append(question, swap, hidePrompt)
   const words = node('textarea', 'compose-words')
   words.rows = inline ? 2 : 3
-  const uploadLabel = node('label', 'attachment-label', inline ? '照片' : '＋ 附件')
+  const uploadLabel = node('label', 'attachment-label', inline ? '附件' : '＋ 附件')
   if (inline) {
     const icon = node('span', 'inline-photo')
     icon.setAttribute('aria-hidden','true')

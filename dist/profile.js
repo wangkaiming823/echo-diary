@@ -15,9 +15,31 @@ function field(title, input) {
   return label
 }
 
+const settingsPaths = {
+  cloud: 'M7 19h10a5 5 0 0 0 1-10 7 7 0 0 0-13-1 5.7 5.7 0 0 0 2 11Z M10 11v2m4-2v2',
+  privacy: 'M12 2.5 20 6v5c0 5-3 8.3-8 10.5C7 19.3 4 16 4 11V6Z M9 11.5l2 2 4-4',
+  more: 'M5 12h.1m6.9 0h.1m6.9 0h.1',
+}
+function settingIcon(name) {
+  if (!Object.hasOwn(settingsPaths, name)) return profileIcon(name)
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(ns, 'path')
+  path.setAttribute('fill', 'none')
+  path.setAttribute('stroke', 'currentColor')
+  path.setAttribute('stroke-width', name === 'more' ? '3' : '1.7')
+  path.setAttribute('stroke-linecap', 'round')
+  path.setAttribute('stroke-linejoin', 'round')
+  path.setAttribute('d', settingsPaths[name])
+  svg.append(path)
+  return svg
+}
+
 function decorateRow(row, icon) {
   row.classList.add('profile-row')
-  row.prepend(profileIcon(icon))
+  row.prepend(settingIcon(icon))
   row.append(profileIcon('chevron-right'))
 }
 
@@ -90,14 +112,15 @@ export function mountProfile(root, options) {
   const cloud = !!store.cloud
   let alive = true
   let avatar = prefs.avatar || ''
+  let savedAvatar = avatar
   let avatarVersion = 0
   const area = element('div')
   area.className = 'profile-page'
   root.replaceChildren(area)
 
-  const identity = element('section')
+  const identity = element('details')
   identity.className = 'pref profile-identity'
-  const profileName = element('h2', prefs.nick || accountLabel)
+  const profileName = element('strong', prefs.nick || accountLabel)
   const avatarBox = element('span')
   avatarBox.className = 'profile-avatar'
   const photo = element('img')
@@ -109,37 +132,36 @@ export function mountProfile(root, options) {
     else photo.removeAttribute('src')
   }
   showPhoto(avatar)
-  const bio = element('div')
+  const bio = element('span')
   bio.className = 'profile-bio'
+  const counts = element('small')
   bio.append(
     profileName,
+    counts,
     element(
-      'p',
+      'small',
       cloud
         ? '云账号 · ' + (session?.user?.name || accountLabel)
         : '仅存本机 · 请定期备份',
     ),
   )
 
-  const header = element('header')
-  header.append(avatarBox, bio)
-  const counts = element('div')
-  counts.className = 'personal-counts'
+  const header = element('summary')
+  const edit = element('span')
+  edit.className = 'profile-pencil'
+  edit.append(profileIcon('pencil'))
+  header.setAttribute('aria-label', '编辑个人资料')
+  header.setAttribute('aria-describedby', 'profile-description')
+  bio.id = 'profile-description'
+  header.append(avatarBox, bio, edit)
   function renderCounts(rows) {
-    const values = journeyCounts(rows, options.favorites.read())
-    counts.replaceChildren()
-    for (const [key, label] of [['days','记录天数'],['notes','日记'],['capsules','胶囊'],['saved','收藏']]) {
-      const go = button('',()=>options.onCollection(key))
-      go.append(element('strong', String(values[key])),element('span',label))
-      counts.append(go)
-    }
+    // Both totals describe the same set of ordinary diary entries.
+    const {days, notes} = journeyCounts(rows.filter(row => !row.openAt), new Set())
+    counts.textContent = notes ? '记录了 ' + days + ' 天 · ' + notes + ' 篇日记' : ''
   }
   renderCounts(options.rows)
-  identity.append(header, counts)
-  const editor = element('details')
-  const editRow = element('summary', '编辑个人资料')
-  decorateRow(editRow,'pencil')
-  editor.append(editRow)
+  identity.append(header)
+  identity.ontoggle = () => showPhoto(identity.open ? avatar : savedAvatar)
   const nick = element('input')
   nick.value = prefs.nick || accountLabel || ''
   nick.autocomplete = 'nickname'
@@ -156,8 +178,11 @@ export function mountProfile(root, options) {
     }
     saveProfile.disabled = true
     try {
-      await savePrefs({ nick: nick.value.trim(), avatar })
-      profileName.textContent = nick.value.trim()
+      const next = { nick: nick.value.trim(), avatar }
+      await savePrefs(next)
+      savedAvatar = next.avatar
+      profileName.textContent = next.nick
+      showPhoto(identity.open ? avatar : savedAvatar)
       profileStatus.textContent = '已保存个人资料'
     } catch {
       profileStatus.textContent = '资料未保存，请重试'
@@ -174,7 +199,7 @@ export function mountProfile(root, options) {
       const data = await avatarData(file)
       if (!alive || current !== avatarVersion) return
       avatar = data
-      showPhoto(avatar)
+      if (identity.open) showPhoto(avatar)
       profileStatus.textContent = '头像已预览，保存后生效'
     } catch (error) {
       if (current === avatarVersion)
@@ -186,20 +211,18 @@ export function mountProfile(root, options) {
       if (current === avatarVersion) saveProfile.disabled = false
     }
   }
-  editor.append(
+  identity.append(
     field('昵称', nick),
     field('更换头像', picker),
     saveProfile,
     profileStatus,
   )
-  identity.append(editor)
 
   const shareArea = element('section')
   const share = mountShare(shareArea, {
     ...options.shareOptions,
     rows: options.rows,
   })
-  decorateRow(shareArea.querySelector('.rf-export'),'image')
   const settings = section('外观与通知','palette')
   const theme = element('input')
   theme.type = 'color'
@@ -414,7 +437,6 @@ export function mountProfile(root, options) {
           } catch { storageStatus.textContent += '日记后续关联未能恢复。' }
           try {
             options.favorites.merge(options.rows.filter(row=>favorites.has(row.sourceId || row.id)).map(row=>row.id))
-            renderCounts(options.rows)
           } catch { storageStatus.textContent += '收藏标记未能恢复。' }
           capacityInfo()
         } catch (error) {
@@ -490,26 +512,40 @@ export function mountProfile(root, options) {
   accounts.append(
     accountAction('退出登录', options.logoutHref, options.onLogout),
   )
-  const rewards = button('', options.onCheckIn)
-  rewards.className = 'rw-profile'
-  function renderStamps() {
-    const {days} = options.club()
-    rewards.replaceChildren(element('span','云朵收集册'),element('small','已集 '+days+' / 10　›'))
+  const menu = element('section')
+  menu.className = 'profile-menu'
+  const companion = button('小云朵 · 记忆与提醒', options.onCompanion)
+  companion.className = 'profile-cloud'
+  decorateRow(companion, 'cloud')
+  menu.append(companion, storage, settings, accounts)
+  if (options.privacy) {
+    const privacy = options.privacy.control()
+    privacy.classList.add('profile-row')
+    privacy.prepend(settingIcon('privacy'))
+    menu.append(privacy)
   }
-  renderStamps()
-  const examples = button('看看示例日记',options.onExamples)
-  examples.className = 'book-examples'
-  const companion=button('小云朵 · 记忆与提醒',options.onCompanion)
-  companion.classList.add('pref','profile-cloud')
-  decorateRow(companion,'contact-round')
-  area.append(identity,companion,rewards,shareArea,settings,storage)
-  if (options.privacy) area.append(options.privacy.control())
-  area.append(accounts,examples)
+
+  const more = section('更多', 'more')
+  more.classList.add('profile-more')
+  more.append(shareArea)
+  for (const [label, handler, style] of [
+    ['日记回顾', options.onLetters],
+    ['我的花园', options.onGarden],
+    ['我的邮票册', options.onAlbum],
+    ['云朵收集册', options.onCheckIn, 'rw-profile'],
+    ['看看示例日记', options.onExamples, 'book-examples'],
+  ]) {
+    if (!handler) continue
+    const item = button(label, handler)
+    if (style) item.className = style
+    more.append(item)
+  }
+  menu.append(more)
+  area.append(identity, menu)
 
   return {
     update(rows) {
       options.rows = rows
-      renderStamps()
       renderCounts(rows)
 
       share.update(rows)

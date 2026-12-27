@@ -156,18 +156,6 @@ textarea {
   font: 24px/1.25 sans-serif;
   display: block;
 }
-.dock .plus {
-  background: #30352f;
-  color: white;
-  width: 54px;
-  height: 54px;
-  border-radius: 19px;
-  font-size: 1.8rem;
-}
-.dock .plus[aria-current='page'] {
-  color: white;
-  background: var(--accent);
-}
 #badge {
   position: absolute;
   right: 0;
@@ -408,78 +396,32 @@ dialog.receipt-dialog {
   font-variant-numeric: tabular-nums;
 }
 .note-date-meta > :first-child { font-weight: 600; }
-.note-stamp {
-  position: relative;
-  flex: none;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  width: 3.95rem;
-  min-height: 4.45rem;
-  padding: .3rem .45rem .5rem;
-  transform: rotate(5deg);
-  background-color: #e6eddc;
-  background-image:
-    radial-gradient(circle at 0 50%, var(--paper) 2px, transparent 2.5px),
-    radial-gradient(circle at 100% 50%, var(--paper) 2px, transparent 2.5px),
-    radial-gradient(circle at 50% 0, var(--paper) 2px, transparent 2.5px),
-    radial-gradient(circle at 50% 100%, var(--paper) 2px, transparent 2.5px);
-  background-size: 4px 8px, 4px 8px, 8px 4px, 8px 4px;
-  background-repeat: repeat-y, repeat-y, repeat-x, repeat-x;
-  background-position: left, right, top, bottom;
-}
-.note-stamp::before {
-  content: '';
-  position: absolute;
-  inset: .35rem;
-  border: 1px solid #8c9d7e;
-  pointer-events: none;
-}
-.note-cloud .buddy { --bd-size: 2.85rem; }
-.note-cloud .bd-float, .note-cloud .bd-squash, .note-cloud .bd-shadow { animation: none; }
+.note-face { display: grid; justify-items: center; gap: .1rem; margin-left: auto; flex: none; }
+.note-face svg { width: 2.2rem; display: block; }
 .note-mood { color: #43573e; font-size: .75rem; font-weight: 600; line-height: 1.3; letter-spacing: .12em; }
 .note-content { padding-block: 1.4rem .15rem; }
 .note-content:empty { display: none; }
-.note-content p, .note-original p { margin: 0; white-space: pre-wrap; }
-.note-title, .note-lead {
+.note-content p { margin: 0; white-space: pre-wrap; }
+.note-lead {
   margin: 0;
   font: 600 clamp(1.35rem, 5vw, 1.65rem)/1.55 var(--note-serif);
   letter-spacing: .025em;
 }
-.note-title + .note-fields { margin-block-start: 1.1rem; }
-.note-fields { display: grid; gap: 1rem; }
-.note-field h4, .note-section-label {
-  display: flex;
-  align-items: center;
-  gap: .45rem;
-  margin: 0 0 .3rem;
-  font-size: .8rem;
-  font-weight: 600;
-  color: var(--note-muted);
+.note-text {font-size:1.04rem; line-height:1.9;}
+.note-more {margin-left:auto;color:#506451;font-size:.88rem;}
+.note-more summary {cursor:pointer;padding:.64rem;list-style:none;font-weight:550;}
+.note-more summary::-webkit-details-marker {display:none;}
+.note-more summary::after {content:'⌄';margin-left:.35rem;}
+.note-more[open] {flex-basis:100%;}
+.note-more[open] summary {border-bottom:1px solid var(--note-rule);text-align:right;}
+.note-more[open] summary::after {content:'⌃';}
+@supports selector(details::details-content) {
+  .note-more[open] {display:contents;}
+  .note-more[open] summary {margin-left:auto;border:0;}
+  .note-more::details-content {flex-basis:100%;border-top:1px solid var(--note-rule);}
 }
-.note-field h4::before, .note-section-label::before { content: ''; width: .8rem; height: 2px; background: #97aa91; }
-.note-field p, .note-text, .note-original p { font-size: 1rem; line-height: 1.85; }
-.note-media-note { font-size: .9rem; color: var(--note-muted); }
-.note-themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
-  margin: .9rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-.note-themes li {
-  max-width: 100%;
-  padding: .15rem .6rem;
-  border-radius: .35rem;
-  background: #edf1e7;
-  color: #496049;
-  font-size: .79rem;
-  line-height: 1.65;
-}
-.note-original { margin-block-start: .7rem; }
-.note-original summary { width: fit-content; padding-block: .65rem; font-size: .85rem; color: var(--note-muted); cursor: pointer; }
-.note-original p { margin-block-end: .5rem; padding-inline-start: .85rem; border-inline-start: 2px solid var(--note-rule); }
+.note-more .note-promise {padding:.15rem .75rem;margin:0;}
+.note-more .note-print,.note-more .note-settings {width:100%;margin:0;text-align:left;}
 .note-actions {
   flex-wrap: wrap;
   justify-content: space-between;

@@ -229,7 +229,7 @@ export async function drawBouquet(canvas,flowers,captionIndex=0) {
 
 // HTML canvas encoding can wait for idle frames for several seconds on a
 // motionless screen. Snapshot each dedication so later edits cannot race it.
-export async function bouquetPNG(canvas) {
+async function encodePNG(canvas) {
   if(typeof OffscreenCanvas!=='undefined' && OffscreenCanvas.prototype.convertToBlob) {
     try {
       const sheet=new OffscreenCanvas(canvas.width,canvas.height)
@@ -238,6 +238,25 @@ export async function bouquetPNG(canvas) {
     } catch { /* Older WebViews may expose only a partial OffscreenCanvas. */ }
   }
   return new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+}
+
+// Some WebViews never schedule the idle encoder when a still preview stops
+// repainting. Only pay for a synchronous fallback if the same preview is stuck.
+export async function bouquetPNG(canvas) {
+  const current=jobs.get(canvas)
+  let timer
+  try {
+    const blob=await Promise.race([
+      encodePNG(canvas).catch(()=>null),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1500)}),
+    ])
+    if (jobs.get(canvas)!==current) return null
+    if (blob) return blob
+    const data=canvas.toDataURL('image/png').split(',')[1]
+    if (!data) return null
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+    return new Blob([bytes],{type:'image/png'})
+  } finally { clearTimeout(timer) }
 }
 
 export function openBouquet(flowers,{makeLink}={}) {

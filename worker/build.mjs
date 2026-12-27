@@ -10,7 +10,7 @@ const manifest = await readFile(join(project,'.openai','hosting.json'),'utf8');
 const config = JSON.parse(manifest);
 assert.ok(config.project_id && config.r2==='BUCKET' && !config.static,'A Sites project ID and Worker R2 binding are required.');
 const required = new Set([
-  'garden.js','garden-scene.js','garden-model.js','garden.css','seeds.js','botany.js','visitors.js','bouquet.js','bouquet.css',
+  'garden.js','garden-scene.js','garden-model.js','garden.css','profile.css','botany.js','visitors.js','bouquet.js','bouquet.css',
   'threads.js','memory-view.js','companion-memory.js','companion-ai.js','companion.css','device-companion.js','life-review.js','life-review.css','care-push.js',
     'lookup.css','lookup.js','discover.css','discover.js','participation.js','participation-view.js',
   'journal.js','moments.js','today.js','stamps.js','vignettes.js','moment-print.js','moments.css','moment-print.css','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
