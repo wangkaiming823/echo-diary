@@ -1,0 +1,38 @@
+#mobilePrivacy,#eraseLocal {
+  width:min(440px,calc(100vw - 30px - var(--inset-right) - var(--inset-left)));
+  max-height:calc(var(--phone-height) - 54px - var(--inset-top) - var(--inset-bottom));
+  padding:clamp(18px,5vw,28px);
+  font:inherit;
+  color:#27392f;
+  background:#fffefa;
+  border-radius:25px;
+  overflow-wrap:anywhere;
+  overscroll-behavior:contain;
+}
+#mobilePrivacy[open] {display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#mobilePrivacy > * {flex-shrink:0}
+#mobilePrivacy > img {display:block;width:64px;height:64px;border-radius:18px;margin-bottom:6px}
+#mobilePrivacy > h2,#eraseLocal h2 {outline:none;margin:0 0 3px;font-size:1.26rem;line-height:1.4}
+#mobilePrivacy p,#eraseLocal p,#eraseLocal label {margin:2px 0 6px;line-height:1.68;font-size:.94rem}
+#mobilePrivacy p:empty {display:none}
+#mobilePrivacy .policy-reader {
+  min-height:90px;flex-shrink:1;overflow:auto;overscroll-behavior:contain;
+  padding-inline-end:5px;margin-bottom:4px;
+}
+#mobilePrivacy article h2 {font-size:1.04rem;margin:18px 0 4px}
+#mobilePrivacy .policy-kicker {color:#536954;font-size:.8rem}
+#mobilePrivacy pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
+#mobilePrivacy button,#eraseLocal button {
+  border:0;border-radius:14px;text-align:center;padding:10px 11px;
+  min-height:46px;color:#324a38;background:#f2f4ee;font-size:.95rem;font-weight:550;
+}
+#mobilePrivacy .policy-primary {background:#49694f;color:#fff}
+#mobilePrivacy .policy-danger {color:#9c382d;background:#fcf0eb}
+#mobilePrivacy .policy-links,#mobilePrivacy .policy-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#mobilePrivacy .policy-links {margin:0 0 5px}
+#mobilePrivacy .policy-links button {background:transparent;padding:6px 0;text-decoration:underline;text-underline-offset:4px;color:#355c41;margin-right:11px}
+#mobilePrivacy .policy-actions button {flex:1 0 auto}
+#mobilePrivacy .policy-actions .policy-primary {flex-grow:1.7}
+#mobilePrivacy::backdrop {background:#313c3238}
+body:has(> .phone-frame[hidden]) #mobilePrivacy::backdrop {background:#edf0e7}
+#eraseLocal button:disabled {opacity:.45}

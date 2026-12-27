@@ -20,6 +20,7 @@ function invoke(method,data='') {
 }
 let queue=Promise.resolve()
 globalThis.echoDevice={
+  clearExports:()=>invoke('clearExports'),
   permission: enable=>enable ? invoke('permission') : Promise.resolve(false),
   schedule(rows){
     const dates=[...new Set(rows.map(r=>r.openAt).filter(t=>t>Date.now()))].sort((a,b)=>a-b).slice(0,20)

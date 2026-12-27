@@ -233,7 +233,7 @@ function capsuleField(container, activate) {
       0,
     )
     const scale = Math.min(
-      1,
+      Math.max(1, Math.min(1.5, width / 460)),
       Math.sqrt((width * height * 0.51) / Math.max(1, totalArea)),
     )
     for (const b of bodies) {

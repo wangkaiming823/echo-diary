@@ -510,7 +510,7 @@ export function mountComposer(root, options) {
     ['6m', '半年后'],
     ['1y', '一年后'],
     ['custom', '指定时间'],
-    ['test', '15 秒后（体验）'],
+    ['test', '15 秒后'],
   ])
     delay.add(new Option(label, id))
   const delayLabel = node('label', 'capsule-delay', '打开时间')
@@ -938,7 +938,9 @@ export function mountComposer(root, options) {
       capturing = true
       busy = false
       recordingStatus = '录音中，松手结束，上滑取消'
-      const API = window.SpeechRecognition || window.webkitSpeechRecognition
+      // Installed editions keep audio on the device. The browser speech API may upload it.
+      const localOnly = !!document.querySelector('meta[name="echo-offline"]')
+      const API = !localOnly && (window.SpeechRecognition || window.webkitSpeechRecognition)
       if (API) {
         try {
           const speech = new API()
@@ -990,7 +992,7 @@ export function mountComposer(root, options) {
         } catch {
           recordingStatus = '录音中，实时转写暂不可用'
         }
-      } else recordingStatus = '录音中，此浏览器不支持实时转写'
+      } else if (!localOnly) recordingStatus = '录音中，此浏览器不支持实时转写'
       updateClock()
       timer = setInterval(updateClock, 500)
       update()

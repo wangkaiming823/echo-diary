@@ -130,6 +130,12 @@ public class Diary extends Activity {
               alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,dates.getLong(i),p);
           }
           finishCall(id,true);
+        } else if(method.equals("clearExports")){
+          File[] cache=getCacheDir().listFiles();
+          boolean ok=cache!=null;
+          if(cache!=null)for(File item:cache)
+            if(item.isFile() && item.getName().matches("[0-9a-fA-F-]{36}\\.png"))ok=item.delete()&&ok;
+          finishCall(id,ok);
         } else if(method.equals("backup")){
           final byte[] bytes=android.util.Base64.decode(data,0);
           runOnUiThread(()->{

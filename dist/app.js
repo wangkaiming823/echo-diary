@@ -168,7 +168,7 @@ let memories,care,plannedQuestions
 const memoryOn=()=>prefs().memory!==false
 function modelMode(){
   const mode=prefs().companion
-  if (!memoryOn())return 'off'
+  if (offline || !memoryOn())return 'off'
   if(mode==='device')return 'device'
   return publicWeb&&mode!=='off'?'cloud':'off'
 }
@@ -229,7 +229,7 @@ function openMemories(returnTo) {
     reopen()
   }
   disposers.push(mountMemory(area,{
-    index:bookIndex(),enabled:memoryOn(),gentle:prefs().gentle!==false,engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,
+    index:bookIndex(),enabled:memoryOn(),gentle:prefs().gentle!==false,engine:modelMode(),cloud:publicWeb,care,planStore:model.plans,wardrobe:openWardrobe,offline,
     read:r=>fromMemory(r,reopen,'返回小云朵'),write:continueThread,
     review:()=>openReview(),tryStory:modelMode()!=='off'?()=>openCloudTrial():null,returnTo,
     change:(...args)=>update(()=>model.change(...args)),
@@ -1448,7 +1448,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       beforeSignOut: disconnectPush,
       onError: problem,
       favorites, onCheckIn:openCheckIn,
-      privacy, onCompanion:()=>openMemories(),
+      privacy, mobilePrivacy:offline ? globalThis.echoPrivacy : null,
+      onCompanion:()=>openMemories(),
       onExamples:shared.onExamples,
       onLetters:()=>openLetters(),
       onGarden:()=>openGarden(),
@@ -1474,6 +1475,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
   else panel=editor(root,target,active)
 }
 function aiHeadline(active) {
+  if (offline) return undefined
   const settings = prefs()
   if (active.cloud && session?.aiEnabled && settings.ai)
     return async (content, signal) => (await api('ai/summary','POST',{content},signal)).summary

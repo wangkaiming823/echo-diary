@@ -35,7 +35,9 @@ const web=join(root,'public')
 const html=text(join(web,'index.html'))
 assert.match(html,/<meta name="echo-offline" content="true"/)
 assert.match(html,/src="\.\/bridge\.js"/)
+assert.doesNotMatch(html,/\bdata-scene=|__ECHO_SCENE|capture-signal\.js/)
 for (const file of readdirSync(web,{recursive:true})) {
+  assert.doesNotMatch(file,/(^|\/)(?:scene|capture-signal)\.js$/,'正式包中不应带入截图脚本')
   assert.doesNotMatch(file,/(^|\/)(?:\.env|\.git|Test|api|server|node_modules|\.openai)(\/|$)|\.(?:p8|p12|pem|key|map|mobileprovision)$/i)
 }
 for (const file of readdirSync(webDir,{recursive:true})) {

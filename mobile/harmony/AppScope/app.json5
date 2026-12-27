@@ -1,1 +1,10 @@
-{"app":{"bundleName":"com.wangkaiming.echodiary","vendor":"Echo Diary","versionCode":1,"versionName":"1.0.0","icon":"$media:app_icon","label":"$string:app_name"}}
+{
+  "app": {
+    "bundleName": "com.wangkaiming.echodiary.next",
+    "vendor": "Echo Diary",
+    "versionCode": 1,
+    "versionName": "1.0.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

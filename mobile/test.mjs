@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync, readdirSync} from 'node:fs'
 const read = name => readFileSync(name,'utf8')
 const config = JSON.parse(read('capacitor.config.json'))
-test('all native projects agree on the offline app and identifier',()=>{
+test('offline Apple and Android IDs match, HarmonyOS reserves a distinct package',()=>{
   assert.equal(config.server,undefined)
-  assert.equal(JSON.parse(read('harmony/AppScope/app.json5')).app.bundleName,config.appId)
+  assert.equal(JSON.parse(read('harmony/AppScope/app.json5')).app.bundleName,config.appId+'.next')
   for(const file of ['android/app/build.gradle','ios/App/App.xcodeproj/project.pbxproj'])
     assert.ok(read(file).includes(config.appId))
 })
