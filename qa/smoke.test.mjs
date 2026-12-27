@@ -892,6 +892,30 @@ test('a bouquet link reproduces the exact picture with no diary and opens even a
   assert.equal(await $('.book-entry').count(),0)
 })
 
+test('a new tab can open a flower link offline after the first visit without caching the gift code',async t=>{
+  const {page,context}=await fixture(t)
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  const tab=await context.newPage()
+  tab.setDefaultTimeout(6000)
+  const link=page.url()+'#flowers=2b'
+  await tab.goto(link)
+  assert.equal(tab.url(),link)
+  await tab.getByRole('button',{name:'拆开花束'}).click()
+  const picture=tab.locator('.gift-preview')
+  await picture.waitFor()
+  assert.match(await picture.getAttribute('aria-label'),/留给自己/)
+  const keys=await tab.evaluate(async()=>{
+    const keys=await Promise.all((await caches.keys()).map(async name=>(await caches.open(name)).keys()))
+    return keys.flat().map(request=>request.url)
+  })
+  assert.ok(keys.includes(page.url()))
+  assert.ok(keys.every(url=>!url.includes('#')&&!url.includes('flowers=')))
+  await tab.getByRole('button',{name:'回赠一束'}).click()
+  await tab.locator('.garden-flower').first().waitFor()
+  assert.equal(await tab.locator('.garden-flower').count(),9)
+})
+
 test('received flowers and planting never consume a due check-in or reveal an unrelated home draft',async t=>{
   const {page,button,close,click,tab}=await fixture(t)
   const $=s=>page.locator(s)

@@ -113,6 +113,22 @@ test('offline shell requests are anonymous and exclude unknown, private and para
   assert.equal(calls.length,total)
 })
 
+test('a flower deep link reuses the anonymous shell without saving or sending gift codes',async()=>{
+  const {emit,state,calls,request,files}=worker()
+  await emit('install')
+  state.network=()=>{throw Error('offline')}
+  const count=calls.length
+  for(const path of ['/#flowers=0b','/#flowers=3abcdefabc']) {
+    assert.equal(await (await request(path)).text(),'initial:/')
+    assert.equal(files.has(path),false)
+  }
+  for(const path of ['/#flowers=4b','/#flowers=1abcdefghij','/#flowers=0b&private=1',
+    '/?name=someone#flowers=0b','/api/records#flowers=0b','/app.js#flowers=0b']) {
+    assert.equal(await request(path),undefined)
+  }
+  assert.deepEqual(calls.slice(count).map(x=>x.path),['/','/'])
+})
+
 test('fresh assets replace offline copies and invalid responses never overwrite them',async()=>{
   const {emit,state,request,files}=worker()
   await emit('install')

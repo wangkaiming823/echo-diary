@@ -84,8 +84,11 @@ if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
         request.headers.has('Authorization') || request.cache === 'no-store') return
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
-    // Notification and discovery links start the same shell. No URL parameters
-    // go to the cache or the network, the app reads this tab from location.
+    // Some browsers include the fragment in a navigation FetchEvent. Strip a
+    // valid gift from this private URL copy only. The page still sees its hash,
+    // while the cache and network only ever receive the public shell path.
+    if (url.pathname==='/' && /^#flowers=[0-3][a-f]{1,9}$/.test(url.hash)) url.hash=''
+    // Notification and discovery links start the same shell.
     if (url.href !== url.origin + url.pathname &&
         !(url.pathname==='/' && ['?tab=echo','?tab=search','?tab=weekly','?tab=review','?tab=cloud','?tab=story','?tab=care','?tab=garden','?tab=flowers'].includes(url.search))) return
     const path = url.pathname === '/index.html' ? '/' : url.pathname
