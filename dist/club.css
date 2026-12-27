@@ -6,7 +6,6 @@
 .club-item small {font-size:.8rem;color:#56655c}
 .club-thumbnail .buddy {--bd-size:min(110px,31vw)}
 /* Today */
-#homeDate {color:#617265;font-size:.86rem;font-weight:500}
 .today-page {display:grid;gap:14px;margin-top:10px}
 .cloud-scene {position:relative;isolation:isolate;border-radius:26px;overflow:hidden;height:clamp(140px,22vh,194px);background:linear-gradient(170deg,#cce9ed,#fff3d9 85%)}
 .meadow {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
@@ -21,25 +20,11 @@
 #moodStrip button:is(:hover,:focus-visible) svg {transform:translateY(-3px) rotate(-6deg)}
 #followControls {display:flex;justify-content:center;flex-wrap:wrap}
 #followControls button {font-size:.8rem;padding:9px 11px 2px;margin:0;background:none}
-.week-mail {background:#fffcf4;border-radius:21px;padding:16px;border:1px solid #eee8d9;color:#424a40}
-.week-top,#weekMarks,#weekMarks>span {display:flex;align-items:center;justify-content:space-between}
-.week-top strong {font-size:1rem}
-#weekHint {color:#656f60;font-size:.79rem}
-#weekMarks {margin-top:12px}
-#weekMarks>span {flex-direction:column;gap:5px;color:#74806f}
-#weekMarks svg,#weekMarks i {width:29px;height:29px}
-#weekMarks i {border:1px dashed #c9c9b8;border-radius:50%;background:#f9f6ed}
-#weekMarks small {font-size:.74rem}
-#weekMarks>span:last-child small {font-weight:bold;color:#384d37}
-.today-page .cloud-insight {background:#eef0e7;border-radius:21px;padding:14px 16px;gap:4px;font-size:.88rem}
-.today-page .cloud-insight strong {color:#40573e;font-size:.98rem}
 .dock b svg {width:23px;height:23px;display:block;margin:0 auto 3px}
 @media(max-height:700px) {
   .cloud-scene {height:132px}
   .today-page {gap:10px;margin-top:4px}
   .cloud-scene .today-buddy .buddy {--bd-size:139px}
-  .week-mail {padding:10px 14px}
-  #weekMarks {margin-top:6px}
   .write-actions {margin-top:9px}
 }
 @media(prefers-reduced-motion:reduce) {

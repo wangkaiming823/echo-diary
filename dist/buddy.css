@@ -29,9 +29,6 @@
   fill: var(--bd-fill);
   transition: fill 0.35s ease;
 }
-.note-cloud .bd-stitch {
-  display: none;
-}
 /* 预览区域独立于当前账号的装扮。 */
 [data-look-preview] {
   --bd-sprout: none;

@@ -65,7 +65,7 @@ export function mountMemory(root,{index,enabled,gentle=true,engine,cloud,care,pl
     ask.checked=gentle
     ask.onchange=()=>apply(()=>configure({gentle:ask.checked}),ask)
     settings.append(field('隔天关心我挂念的事',ask),
-      el('small','昨天还有牵挂时，首页会带回那段话。小动物偶尔也会捎来往日的日记，点开信才显示。都可以跳过，不发系统通知。'))
+      el('small','昨天还有牵挂时，首页会带回那段话。有时也会收到往日的回声，点开才显示原文。都可以跳过，不发系统通知。'))
   }
   const source=el('select')
   const explanation=el('small')

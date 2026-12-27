@@ -494,43 +494,61 @@
 .rf-calendar-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0 14px;
+  gap: 4px;
+  margin: 8px 0 14px;
 }
 .rf-calendar-tools .rf-tabs {
-  flex: 1;
   margin: 0;
+  background: transparent;
+  padding: 0;
 }
+.rf-calendar-tools .rf-go-today[hidden] + .rf-tabs { margin-left:auto; }
 .rf-calendar-tools .rf-tabs button,
 .rf-calendar .rf-go-today {
-  line-height: 22px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   font-size: .875rem;
+  color: #546451;
+  border-radius: 50%;
+}
+.rf-calendar-tools .rf-tabs button[aria-pressed='true'] {
+  color: #324d39;
+  background: #dce7d8;
+  font-weight: 620;
+  box-shadow: none;
 }
 .rf-calendar .rf-go-today {
   background: #fffefa;
-  padding: 8px 14px;
-  border-radius: 22px;
-  color: color-mix(in srgb, var(--accent) 78%, #222);
+  margin-inline-start: auto;
+  flex: none;
+  font-size: .8rem;
 }
 .rf-calendar button:disabled {
   cursor: default;
 }
 .rf-calendar .rf-range {
-  margin: 6px 0 10px;
+  gap: 2px;
+  margin: 0;
 }
 .rf-calendar .rf-range button {
   font: 24px/1 sans-serif;
   border-radius: 50%;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   padding: 0;
+  flex: none;
 }
 .rf-calendar .rf-range strong {
-  font-size: .98rem;
+  font-size: clamp(14px,.94rem,16px);
   text-align: center;
   text-wrap: balance;
   line-height: 1.25;
 }
+@media (max-width:350px) {
+  .rf-calendar .rf-range strong { font-size: 14px; word-spacing: -1px; }
+}
+.rf-calendar i svg { display: block; width: 100%; }
 .rf-calendar .rf-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -598,32 +616,42 @@
   color: #343b34;
   box-shadow: 0 1px 3px #25352724;
 }
-.rf-calendar .rf-weekreport {
-  margin: 17px 0 0;
-  padding: 14px 16px;
-  border-radius: 20px;
-  background: #f3ebdf;
-  color: #3e4236;
+.rf-calendar-hint {
+  text-align: center;
+  font-size: .85rem;
+  color: #5b675d;
 }
-.rf-weekreport header {
+.rf-calendar .rf-weekreport {
+  margin: 14px 0 0;
+  padding: 0;
+  border-top: 1px solid #dedfd4;
+  border-radius: 0;
+  color: #455447;
+}
+.rf-weekreport summary {
+  cursor: pointer;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 8px;
-  margin-bottom: 10px;
+  gap: 8px;
+  min-height: 48px;
+  list-style: none;
+  font-size: .9rem;
 }
-.rf-weekreport header h3 {
-  margin: 0;
-  font-size: 1rem;
+.rf-weekreport summary::-webkit-details-marker { display: none; }
+.rf-weekreport summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
 }
-.rf-weekreport header span,
-.rf-calendar .rf-weekreport p {
-  color: #645f54;
+.rf-weekreport[open] summary::after { transform: translateY(1px) rotate(225deg); }
+.rf-weekreport summary span {
+  margin-left: auto;
+  color: #5b675d;
   font-size: .8rem;
-}
-.rf-calendar .rf-weekreport p {
-  margin: 0;
 }
 .rf-calendar .rf-bars {
   min-height: 146px;
@@ -657,7 +685,6 @@
   padding: 6px 0;
 }
 .rf-bar i {
-  background: var(--mood);
   width: 23px;
   height: 23px;
   border-radius: 50%;
@@ -823,9 +850,9 @@
   }
 }
 
-.echo-tabs {
-  inline-size: min(100%, 17rem);
-  margin: 8px auto 16px;
+.rf-tabs.echo-tabs {
+  inline-size: 100%;
+  margin: 8px auto 10px;
   padding: 3px;
 }
 .echo-tabs > button {
@@ -873,12 +900,3 @@
 }
 .echo-strip { margin-top: 14px; border-top: 1px solid var(--line); }
 .echo-strip h4 { margin: 12px 0; }
-
-.highlight-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.highlight-heading button { font:inherit; font-size:.8rem; color:var(--accent); background:transparent; border:0; padding:.5rem; }
-.deck.highlight-carousel { position:relative; scroll-snap-type:none; scrollbar-width:none; }
-.highlight-carousel::-webkit-scrollbar { display:none; }
-.highlight-carousel .highlight-card { flex-basis:84%; min-width:0; padding:20px; gap:12px; align-content:start; grid-template-rows:auto 1fr auto; }
-.highlight-card strong { font-size:1.12rem; line-height:1.4; overflow-wrap:anywhere; }
-.highlight-card .highlight-body { font-size:.96rem; line-height:1.65; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-.highlight-card .highlight-face { font-size:2.5rem; line-height:1.12; }

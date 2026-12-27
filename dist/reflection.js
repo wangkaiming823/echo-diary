@@ -1,4 +1,4 @@
-import {faces,highlights,stamp} from './journal.js'
+import {faces,stamp} from './journal.js'
 import {renderCollection} from './collection.js'
 import {dueCapsules, inJournal, openRecord} from './storage.js'
 import qrcode from './vendor/qrcode.js'
@@ -713,25 +713,32 @@ export function setCapsuleBadge(badge, count) {
 
 export function capsuleDeliveryMessage(count) {
   const quantity = '零一两三四五六七八九十'[count] ?? count
-  return `你有${quantity}枚今天送达的胶囊`
+  return `有${quantity}颗胶囊可以拆了`
 }
 
 export function mountEcho(root, options = {}) {
   let rows = options.rows || []
   let mode
-  let manual = Boolean(options.initialMode)
   let panel, dialog
   const tabs = el('div', undefined, 'rf-tabs echo-tabs')
   tabs.setAttribute('role', 'group')
   tabs.setAttribute('aria-label', '回声视图')
   const area = el('section')
   const collection = {filter: options.initialFilter || 'all', mood:'', limit:10}
-  const feed = action('日记', () => select('feed'))
-  const capsules = action('胶囊', () => select('capsules'))
+  const calendar = {}
+  const choices = options.examples ? [['feed','日记'],['capsules','胶囊']] :
+    [['feed','日记'],['calendar','日历'],['capsules','胶囊']]
+  const controls = new Map()
+  for (const [key,label] of choices) {
+    const button = action(label, () => select(key))
+    button.dataset.mode = key
+    controls.set(key,button)
+    tabs.append(button)
+  }
+  const capsules = controls.get('capsules')
   const badge = el('em', '', 'echo-due-count')
   capsules.append(badge)
   badge.setAttribute('aria-hidden', 'true')
-  tabs.append(feed, capsules)
   const isOpen = options.isOpen || openRecord
   let firstDue
   const notice = action('', () => openCapsule(firstDue), 'rf-notice')
@@ -754,8 +761,9 @@ export function mountEcho(root, options = {}) {
     else options.onDetail?.(row)
   }
   function select(next) {
-    manual = true
-    if (mode !== next) options.onModeChange?.(next)
+    if (!controls.has(next)) return
+    if (mode === next) return
+    options.onModeChange?.(next)
     render(next)
   }
   function render(next, due = dueCapsules(rows, isOpen)) {
@@ -780,34 +788,34 @@ export function mountEcho(root, options = {}) {
     capsules.setAttribute('aria-label', count ? `胶囊，${count} 颗到期未拆` : '胶囊')
     if (mode !== next) {
       panel?.destroy()
+      panel = null
       area.replaceChildren()
       mode = next
-      feed.setAttribute('aria-pressed', String(mode === 'feed'))
-      capsules.setAttribute('aria-pressed', String(mode === 'capsules'))
+      for (const [key,button] of controls) button.setAttribute('aria-pressed',String(key === mode))
       if (mode === 'capsules') {
         panel = mountCapsules(area, {...options, rows}, openCapsule)
         return
       }
+      if (mode === 'calendar') {
+        panel = mountCalendar(area, {...options, rows}, calendar)
+        return
+      }
     }
-    if (mode === 'capsules') panel.update(rows)
-    else {
-      panel?.destroy()
-      const destroy = renderCollection(area,rows,{...options,stamp},collection,detail,
-        (host, entries) => highlights(host, entries, detail, options.highlightHistory, options.titleFor))
-      panel = {destroy}
-    }
+    if (mode !== 'feed') return panel.update(rows)
+    panel?.destroy()
+    panel = {destroy:renderCollection(area,rows,{...options,stamp},collection,detail)}
   }
-  const defaultMode = () => dueCapsules(rows, options.isOpen).length ? 'capsules' : 'feed'
-  render(options.initialMode || defaultMode())
+  // A delivery is announced above the diary. Never move the reader to another view.
+  render(controls.has(options.initialMode) ? options.initialMode : 'feed')
   return {
+    select,
     revealCapsule(id) {
       select('capsules')
       panel.revealCapsule(id)
     },
     update(next, due) {
-      const firstLoad = !rows.length
       rows = next
-      render(firstLoad && !manual ? defaultMode() : mode, due)
+      render(mode,due)
     },
     destroy() { panel?.destroy(); dialog?.close() },
   }
@@ -878,8 +886,8 @@ function gridFor(groups, showDate) {
     day.dataset.day = key
     day.disabled = future
     day.append(el('span', String(date.getDate())))
-    const face = el('i', mood?.face || (future ? '' : '＋'))
-    if (mood) face.style.setProperty('--mood', mood.color)
+    const face = el('i', future ? '' : '＋')
+    if (mood) face.innerHTML = stamp(moods.indexOf(mood))
     else face.className = 'rf-unmarked'
     day.append(face)
     if (items.length > 1) {
@@ -906,18 +914,15 @@ function distribution(rows) {
   return list
 }
 
-function calendarReport({ groups, entries, activeDays, title }) {
+function calendarReport({ groups, entries, activeDays }, state) {
+  if (!entries.length) return el('p', '点日期，可以补写那一天。', 'rf-calendar-hint')
   const month = groups.length > 7
-  const report = el('section', undefined, 'rf-chart rf-weekreport')
-  report.setAttribute('aria-label', title + '的记录分布')
-  const header = el('header')
-  header.append(el('h3', month ? `${groups[0].date.getMonth() + 1} 月回声` : '这周的回声'))
-  if (entries.length) header.append(el('span', `${activeDays} 天 · ${entries.length} 条记录`))
+  const report = el('details', undefined, 'rf-chart rf-weekreport')
+  report.open = !!state.expanded
+  report.ontoggle = () => { if (report.isConnected) state.expanded = report.open }
+  const header = el('summary')
+  header.append(el('strong', '心情分布'),el('span', `${activeDays} 天 · ${entries.length} 条记录`))
   report.append(header)
-  if (!entries.length) {
-    report.append(el('p', '还没有记录。轻点日历上的 ＋，可以补写那一天。'))
-    return report
-  }
 
   const bars = el('div', undefined, month ? 'rf-bars rf-bars-dense' : 'rf-bars')
   const high = Math.max(...groups.map(group => group.items.length))
@@ -943,7 +948,9 @@ function calendarReport({ groups, entries, activeDays, title }) {
         }
       } else {
         bar.style.height = `${48 + ratio * 76}px`
-        bar.append(el('i', mood.face), el('b', String(items.length)))
+        const face = el('i')
+        face.innerHTML = stamp(moods.indexOf(mood))
+        bar.append(face, el('b', String(items.length)))
       }
     }
     const show = !month || day === 1 || day === groups.length || (day % 5 === 0 && day <= groups.length - 3)
@@ -954,12 +961,14 @@ function calendarReport({ groups, entries, activeDays, title }) {
   return report
 }
 
-export function mountCalendar(root, options = {}) {
-  let rows = options.rows || [], period = 'month', selected, dialog, midnight
-  let cursor // No explicit choice yet. Follow the local day, including at month boundaries.
+export function mountCalendar(root, options = {}, state = {}) {
+  let rows = options.rows || [], dialog, midnight
+  // Keep just the chosen dates and controls when switching views, never old entries.
+  let {period = 'month', cursor, selected} = state
   const isOpen = options.isOpen || openRecord
   function markSelection() {
-    root.querySelector('.rf-go-today').disabled = !cursor || sameDay(cursor, new Date())
+    const today = root.querySelector('.rf-go-today')
+    today.hidden = today.disabled = !cursor || sameDay(cursor, new Date())
     for (const node of root.querySelectorAll('[data-day]')) {
       const active = node.dataset.day === selected
       node.classList.toggle('rf-picked', active)
@@ -1005,13 +1014,13 @@ export function mountCalendar(root, options = {}) {
     })
     tabs.setAttribute('role', 'group')
     tabs.setAttribute('aria-label', '日历视图')
-    const today = action('回今天', () => {
+    const today = action('今', () => {
       cursor = null
       selected = dateKey(new Date())
       render()
     }, 'rf-go-today')
-    tools.append(tabs, today)
-    wrap.append(tools)
+    today.setAttribute('aria-label','回今天')
+    today.title = '回今天'
 
     const range = el('header', undefined, 'rf-range')
     const move = dir => {
@@ -1031,9 +1040,10 @@ export function mountCalendar(root, options = {}) {
     const title = el('strong', data.title)
     title.setAttribute('aria-live', 'polite')
     range.append(prev, title, next)
-    wrap.append(range, gridFor(data.groups, showDate), calendarReport(data))
+    tools.append(range,today,tabs)
+    wrap.append(tools,gridFor(data.groups,showDate),calendarReport(data,state))
     // Keep keyboard navigation in place across refreshes and period changes.
-    const controls = '.rf-calendar-tools button, .rf-range button'
+    const controls = '.rf-calendar-tools button'
     const focus = root.querySelector('button:focus')
     const day = focus?.dataset.day
     const control = focus ? [...root.querySelectorAll(controls)].indexOf(focus) : -1
@@ -1052,6 +1062,7 @@ export function mountCalendar(root, options = {}) {
       render()
     },
     destroy() {
+      Object.assign(state,{period,cursor,selected})
       clearTimeout(midnight)
       dialog?.close()
     },

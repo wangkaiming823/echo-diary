@@ -1,31 +1,14 @@
-/* Keep the two entry points in one quiet control at the edge of the header. */
-main>.app-head {gap:8px;}
-main>.app-head:has(#homeDate:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:0;}
-#checkIn,.find-tools {grid-row:1 / 3;}
-#checkIn {grid-column:2;white-space:nowrap;flex:none;}
-.find-tools {grid-column:3;}
-main>.app-head h1 {flex:none;grid-row:1;grid-column:1;}
-.find-tools {display:flex;align-items:center;background:#fffefa;border:1px solid #ebe9df;border-radius:22px;flex:none;margin-left:auto;}
-#homeDate:not([hidden])~.find-tools {margin-left:0;}
-.find-tools button {display:flex;align-items:center;justify-content:center;min-height:37px;background:none;border-radius:22px;color:#3a5041;font-size:.81rem;font-weight:600;padding:0;}
+/* Search and the full editor share the history header. */
+main>.app-head {gap:10px; align-items:center;}
+#homeDate {color:#677868;font-size:.88rem;font-weight:500;letter-spacing:.02em;}
+.find-tools {display:flex;align-items:center;gap:5px;}
+.find-tools button {
+  display:grid;place-items:center;
+  width:42px;height:42px;padding:0;border-radius:50%;
+  background:#fffefa;border:1px solid #e9e8dd;color:#384d3e;
+}
+#discover {padding:0 4px 3px 0;}
 .find-tools button:focus-visible,.find-tabs button:focus-visible,.topic-week :focus-visible,.pulse-actions button:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
-#weekShortcut {gap:3px;padding-inline:10px 7px;}
-#weekShortcut svg {color:#b96b42;}
-#discover {width:40px;padding:0 4px 3px 0;position:relative;}
-#weekShortcut:not([hidden])+#discover::before {content:'';position:absolute;height:16px;width:1px;top:calc(50% - 8px);left:0;background:#e8e8df;}
-#homeDate {grid-row:2;grid-column:1;margin:1px 0 0 1px; font-size:12px;line-height:1.5;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-@media (max-width:384px) {
-  #checkIn {padding-inline:7px;}
-  main>.app-head {gap:6px;}
-  #weekShortcut {padding-inline:8px 6px;}
-
-}
-@media (max-width:354px) {
-  #checkIn::before {display:none;}
-  #homeDate {font-size:11px;}
-  #weekShortcut svg {display:none;}
-  #discover {width:36px;}
-}
 dialog.find-dialog {
   background:#f7f6f0;display:flex;flex-direction:column;width:calc(var(--phone-width) - 18px);
   height:calc(var(--phone-height) - 42px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -69,8 +52,6 @@ dialog.find-dialog:not([open]) {display:none;}
 .topic-write {display:block;margin-left:auto;border-radius:22px;min-height:37px;font-size:.88rem;font-weight:600;padding:6px 16px;background:#e8efe2;color:#33543e;}
 .first-pick .topic-write {background:#4d6b55;color:white;}
 .topic-write::after {content:'  ›';margin-left:4px;}
-.pulse-invite {background:#f0f1e9;border:1px solid #e6e9df;padding:13px 15px 10px;border-radius:18px;font-size:.86rem;color:#415847;}
-.pulse-invite p {margin:5px 0 6px;font-size:.8rem;color:#57665a;line-height:1.55;}
 .pulse-actions {display:flex;align-items:center;gap:3px;flex-wrap:wrap;}
 .pulse-actions button {border-radius:20px;background:none;color:#465e4b;min-height:36px;padding:7px 12px;font-size:.83rem;font-weight:600;}
 .pulse-actions .pulse-more {margin-right:auto;padding-left:0;text-decoration:underline;text-underline-offset:3px;font-weight:400;}

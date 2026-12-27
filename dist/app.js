@@ -4,24 +4,23 @@ import {generate,offerAI,trialStories,generateTrial} from './companion-ai.js'
 import {mountMemory} from './memory-view.js'
 import {mountLifeReview} from './life-review.js'
 import {carePush} from './care-push.js'
-import {createHighlightHistory,extractedFields} from './journal.js'
 import {showToday} from './today.js'
-import {isMoment, isMoodOnly, motifFor} from './moments.js'
-import {openingRound} from './seeds.js'
+import {dailyOpening, isMoment, isMoodOnly, motifFor} from './moments.js'
 import {plantsFor,visitingNote,decodeGift} from './garden-model.js'
-import {mountGarden,bloomButton,showVisitor,mountGift} from './garden.js'
-import {postage, mountAlbum, mountReceipt} from './stamps.js'
+import {mountGarden,showVisitor,mountGift} from './garden.js'
+import {stamp as moodFace} from './journal.js'
+import {mountAlbum, mountReceipt} from './stamps.js'
 import {openMomentPrint} from './moment-print.js'
 import { clubState, updateClub, mountWardrobe } from './club.js'
 import { favoritesFor, bookmark } from './collection.js'
 import { claimStamp, rewardState, mountRewards } from './rewards.js'
 import { mountLetters } from './letters.js'
-import { mountBuddy, setCloudLook } from './buddy.js'
+import { setCloudLook } from './buddy.js'
 import { localEnrichment } from './enrichment.js'
 import { enrich } from './enrich-client.js'
 import { summarizeOnDevice } from './local-ai.js'
 import { mountComposer, summarizeText, pendingDrafts, dropDraft } from './compose.js'
-import { appendRecordMedia, capsuleDeliveryMessage, mountEcho, mountCalendar, openEchoCapsule, setCapsuleBadge } from './reflection.js'
+import { appendRecordMedia, capsuleDeliveryMessage, mountEcho, openEchoCapsule, setCapsuleBadge } from './reflection.js'
 import { mountProfile } from './profile.js'
 import { mountDiscover } from './discover.js'
 import { participation } from './participation.js'
@@ -43,11 +42,10 @@ const labels = {
   today: '今天',
   echo: '回声',
   add: '留下这一刻',
-  calendar: '心情日历',
   profile: '我的',
   edit: '编辑记录',
 }
-let highlightHistory, favorites
+let favorites
 let showingExamples = false
 let session,
   store,
@@ -331,16 +329,7 @@ function openLetters(period) {
 function earnCloud() {
   try {
     claimStamp(localStorage, scope())
-    updateRewardLabel()
   } catch { /* A full storage quota must never discard a saved entry. */ }
-}
-function updateRewardLabel(){
-  const button=el('checkIn')
-  button.hidden=page!=='today'||!store
-  if(button.hidden) return
-  const state=rewardState(localStorage,scope())
-  button.textContent=state.complete?'集齐啦':state.checked?'已收集':'集云朵'
-  button.dataset.done=String(state.checked||state.complete)
 }
 function openCheckIn(){
   if (!store) return
@@ -350,7 +339,6 @@ function openCheckIn(){
     get:()=>rewardState(localStorage,account),
     claim:()=>{
       const next=claimStamp(localStorage,account)
-      updateRewardLabel()
       if(page==='profile') panel?.update?.(rows)
       return next
     },
@@ -358,16 +346,16 @@ function openCheckIn(){
     wardrobe:openWardrobe,
   }))
 }
-el('checkIn').onclick=openCheckIn
 el('discover').onclick=()=>openDiscover('search')
-el('weekShortcut').onclick=()=>openDiscover('week')
+el('newNote').onclick=()=>{if(store&&page==='echo'&&!showingExamples)openComposer()}
 function openDiscover(tab='search',saved) {
   if (!store || showingExamples) return
   const active=store
-  const area=modal('发现')
+  const weekly=publicWeb&&tab==='week'
+  const area=modal(weekly?'发现':'搜索日记')
   el('modal').classList.add('find-dialog')
   discoverView=mountDiscover(area,{
-    tab, saved, weekly:publicWeb, rows, account:active.cloud?undefined:active.name,
+    tab, saved, weekly, rows, account:active.cloud?undefined:active.name,
     read(row,state) {
       if (store!==active) return
       const entry=rows.find(item=>item.id===row.id && inJournal(item) && !isGuestExample(item))
@@ -392,7 +380,6 @@ window.addEventListener('storage',event=>{
     return
   }
   if (event.key!==rewardState(localStorage,scope()).key && event.key!==club().key) return
-  updateRewardLabel()
   applyLook()
   if(page==='profile') panel?.update?.(rows)
 })
@@ -428,11 +415,13 @@ function toggleMark(row) {
 function currentPlants(now=new Date()){
   return store?plantsFor(rows,memories.read().hidden,now):[]
 }
-function gardenStart(source,starter){
+function gardenStart(source){
   if(!store)return localSwitch()
-  if(source==='gift'||!panel?.canStart?.())return openComposer({gardenSource:source,inspiration:starter?.question})
-  el('modal').close()
-  panel.begin(starter)
+  if(source==='plant'&&panel?.canStart?.()){
+    el('modal').close()
+    return panel.begin()
+  }
+  return openComposer({gardenSource:source})
 }
 function openGarden({highlight,shop=false}={}){
   const active=store
@@ -474,16 +463,6 @@ function openGarden({highlight,shop=false}={}){
     view.update(next)
   }
   disposers.push(view.destroy)
-}
-function firstLetter(){
-  const area=modal('小云朵的见面礼')
-  el('modal').classList.add('garden-dialog')
-  const starter={id:'flower',question:'今天，你想为哪件小事送自己一朵花？',placeholder:'我想谢谢自己…'}
-  disposers.push(mountGift(area,{flowers:[{mood:1,variant:3}],caption:2},{
-    welcome:starter.question,
-    start:()=>gardenStart('plant',starter),
-    reply:()=>openGarden({shop:true}),
-  }))
 }
 function openIncomingGift(){
   const hash=location.hash
@@ -543,26 +522,21 @@ function todayActions(active) {
       else localStorage.removeItem(marker)
     } catch {}
   }
-  let offset=0,previousCount,previousDay
-  return (past,now,hasLetter) => {
-    const flowers=currentPlants(now)
-    // Using today's count here would undo a one-day advance at midnight.
-    if(previousCount!==flowers.length||previousDay!==now.toDateString())offset=0
-    previousCount=flowers.length
-    previousDay=now.toDateString()
+  let offset=0,previousDay
+  return (past,now) => {
+    // Let the next entry begin with a different prompt, without storing a streak.
+    const date=now.toDateString()
+    const count=rows.filter(r=>isMoment(r)&&new Date(r.time).toDateString()===date).length
+    if(previousDay!==date)offset=0
+    previousDay=date
     const saved=rows.find(row=>row.id===stampId && !row.openAt && isMoodOnly(row) &&
       new Date(row.time).toDateString()===new Date().toDateString())
     return {
-      saved, letters:()=>openLetters(),
-      review:()=>openReview(),memory:()=>openMemories(),
-      album:()=>openAlbum(past), past,
-      flowers,garden:openGarden,hasLetter,visit:()=>openVisitor(past.row.id),
-      welcome:!rows.length?firstLetter:null,
-      inspire(next) { return openingRound(now,flowers.length,next?++offset:offset,!flowers.length) },
+      saved, past, memory:()=>openMemories(),visit:()=>openVisitor(past.row.id),
+      inspire(next) {return dailyOpening(now,count+(next?++offset:offset))},
       writer:(slot,options)=>editor(slot,'add',active,{
         ...options,inline:true,quick:saved,initialMood:saved?.mood,
       }),
-      capsule:()=>openComposer({mode:'capsule'}),
       async quick(mood) {
         if (saving || store!==active) return
         saving=true
@@ -613,10 +587,9 @@ function appearance() {
         ? {
             today: 'Today',
             echo: 'Echo',
-            calendar: 'Calendar',
             profile: 'Profile',
           }
-        : { today: '今天', echo: '回声', calendar: '日历', profile: '我的' }
+        : { today: '今天', echo: '回声', profile: '我的' }
     )[key]
   })
 }
@@ -654,21 +627,13 @@ function printMoment(row) {
 function showReceipt(row,added=false) {
   const active=store
   let questionDate
-  const area=modal(added?'又多记了一句':'记下来了')
+  const area=modal(added?'已补到这篇日记':'记下来了')
   el('modal').classList.add('receipt-dialog','moment-receipt')
-  const plant=plantsFor([row],memories.read().hidden)[0]
-  const bloom=plant&&bloomButton(plant,added,()=>openGarden({highlight:row.id}))
-  if(bloom){
-    el('close').before(bloom)
-    disposers.push(()=>bloom.remove())
-  }
   const index=bookIndex()
   const previousNotes=priorNotes(index,row)
   disposers.push(mountReceipt(area,row,{
-    added,bloom,single:plant&&!plant.full,album:()=>openAlbum(), origin:originButton(row),
-    print:()=>printMoment(row),
+    added,origin:originButton(row),
     read:()=>detail(sourceForEdit(row)),
-    bookmark:bookmark(row,favorites.read(),toggleMark),
     media:appendRecordMedia,
     memory:index.byId.has(row.id)&&(!added||modelMode()!=='off'),
     previous:previousNotes.at(-1),
@@ -745,50 +710,20 @@ function noteDateline(row) {
   )
   time.append(elem('strong', String(date.getDate()).padStart(2, '0'), 'note-day'), meta)
 
-  const stamp = elem('div', undefined, 'note-stamp')
-  if (isMoment(row)) stamp.append(postage(motifFor(row)))
-  else {
-    const cloud = elem('span', undefined, 'note-cloud')
-    cloud.setAttribute('aria-hidden', 'true')
-    const buddy = mountBuddy(cloud)
-    buddy.setMood(row.mood)
-    disposers.push(buddy.destroy)
-    stamp.append(cloud)
-  }
-  stamp.append(elem('span', moods[row.mood], 'note-mood'))
-  header.append(time, stamp)
+  const mood=elem('span',undefined,'note-face')
+  mood.innerHTML=moodFace(row.mood)
+  mood.append(elem('span',moods[row.mood],'note-mood'))
+  header.append(time,mood)
   if (!isGuestExample(row)) header.append(bookmark(row,favorites.read(),toggleMark))
   return header
 }
 
 function noteBody(row) {
-  const content = row.content || ''
-  const body = elem('div', undefined, 'note-content')
-  const fields = row.fields ?? extractedFields(content)
-  if (!content) return body
-
-  const quotes = fields.flatMap(([, lines]) => lines)
-  const wording = text => text.replace(/[\s。！？!?；;，,、.]/gu, '')
-  if (!fields.length || (fields.length === 1 && wording(quotes.join('')) === wording(content))) {
-    // A short entry is the note itself. Keep its spacing and punctuation intact.
-    if (fields.length && fields[0][0] !== '记下的事')
-      body.append(elem('h4', fields[0][0], 'note-section-label'))
-    const concise = Array.from(content).length <= 48 && !content.includes('\n')
-    body.append(elem('p', content, concise ? 'note-lead' : 'note-text'))
-    return body
+  const body=elem('div', undefined, 'note-content')
+  if(row.content){
+    const concise=Array.from(row.content).length<=48 && !row.content.includes('\n')
+    body.append(elem('p',row.content,concise?'note-lead':'note-text'))
   }
-
-  const comparable = text => text.trim().replace(/[。！？!?；;，,、.]+$/u, '').trim()
-  if (row.summary && !quotes.some(line => comparable(line) === comparable(row.summary)))
-    body.append(elem('h3', row.summary, 'note-title'))
-
-  const groups = elem('div', undefined, 'note-fields')
-  for (const [label, lines] of fields) {
-    const section = elem('section', undefined, 'note-field')
-    section.append(elem('h4', label), elem('p', lines.join('\n')))
-    groups.append(section)
-  }
-  body.append(groups)
   return body
 }
 
@@ -827,24 +762,14 @@ function renderCard(parent, row, onEdit) {
   if (isGuestExample(row)) return
   const origin=originButton(row)
   if (origin) area.append(origin)
-  if (isMoment(row)) {
+  disposers.push(appendRecordMedia(area, row))
+  const more=elem('details',undefined,'note-more')
+  more.append(elem('summary','更多'))
+  if(isMoment(row)){
     const print=button('做成明信片',()=>printMoment(row))
     print.className='note-print'
-    area.append(print)
+    more.append(print)
   }
-  if (row.themes?.length) {
-    const tags = elem('ul', undefined, 'note-themes')
-    tags.setAttribute('aria-label', '主题')
-    for (const theme of row.themes) tags.append(elem('li', '#' + theme))
-    area.append(tags)
-  }
-  disposers.push(appendRecordMedia(area, row))
-  if (body.querySelector('.note-fields')) {
-    const original = elem('details', undefined, 'note-original')
-    original.append(elem('summary', '查看完整原文'), elem('p', row.content))
-    area.append(original)
-  }
-
   if (!row.openAt) {
     const usable=memoryOn()&&eligible(row)&&!memories.read().hidden.has(row.id)
     if (usable) {
@@ -853,7 +778,7 @@ function renderCard(parent, row, onEdit) {
         area.append(ask)
         disposers.push(askAbout(row,ask,'和小云朵聊这篇'))
       }
-      area.append(checkInControl(row))
+      more.append(checkInControl(row))
     }
     const later = rows.filter(r => usable && eligible(r) && !memories.read().hidden.has(r.id) &&
       localStorage.getItem('echo-origin/' + scope() + '/' + r.id) === row.id)
@@ -878,7 +803,8 @@ function renderCard(parent, row, onEdit) {
     question:'后来怎么样了？',
   }}))
   sequel.className = 'note-sequel'
-  actions.append(edit, sequel, settings)
+  more.append(settings)
+  actions.append(edit, sequel, more)
   area.append(actions)
   body.onclick = () => {
     if (window.getSelection()?.isCollapsed !== false) editText()
@@ -1027,7 +953,7 @@ function syncUI() {
   panel?.update?.(rows, due)
   if (!document.hidden && due.some(r => !announcedDue.has(r.id))) {
     for (const row of due) announcedDue.add(row.id)
-    tell(capsuleDeliveryMessage(count))
+    if(page!=='echo'||showingExamples)tell(capsuleDeliveryMessage(count))
   }
 }
 function syncReminders() {
@@ -1098,7 +1024,6 @@ function applySession() {
   memories=store && companionMemory(localStorage,scope())
   plannedQuestions=store && returnNotes(localStorage,scope())
   care=store && carePush({enabled:publicWeb,scope:scope()})
-  highlightHistory = store && createHighlightHistory(scope(), localStorage)
   favorites = store && favoritesFor(localStorage, scope())
 }
 function enterLocal(name) {
@@ -1282,7 +1207,7 @@ async function showPending() {
   if (!count) return
   const portal = button(count + ' 篇草稿 · 继续写  ›', showDrafts)
   portal.className = 'draft-portal'
-  home.querySelector('.week-mail').before(portal)
+  home.append(portal)
 }
 
 async function showDrafts() {
@@ -1351,9 +1276,7 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
   if (target === 'add' && store) return openComposer()
   page = target
   showingExamples = target === 'echo' && examples && !!store
-  el('discover').parentElement.hidden=!store || showingExamples
-  el('weekShortcut').hidden=!publicWeb
-  updateRewardLabel()
+  el('discover').parentElement.hidden=!store || showingExamples || target!=='echo'
   panel?.destroy?.()
   panel = null
   appearance()
@@ -1362,7 +1285,6 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
   el('title').textContent = labels[target]
   const stamp=el('homeDate')
   stamp.hidden=target!=='today'||!store
-  stamp.textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
   for (const b of document.querySelectorAll('[data-tab]')) {
     if (b.dataset.tab === target) b.setAttribute('aria-current', 'page')
     else b.removeAttribute('aria-current')
@@ -1377,18 +1299,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
     return
   }
   const active = store
-  const summarize = aiHeadline(active)
-  const titles = new Map()
   const shared = {
-    titleFor(row) {
-      if (!summarize || !row.content || (row.fields && row.summary)) return
-      const previous = titles.get(row.id)
-      if (previous?.content === row.content) return previous.title
-      const title = summarize(row.content)
-      titles.set(row.id,{content:row.content,title})
-      return title
-    },
-    highlightHistory, favorites, onMark:toggleMark,
+    favorites, onMark:toggleMark,
     initialFilter:filter, initialMode:mode,
     onExamples:()=>navigate('echo', {examples:true}),
     rows,
@@ -1434,8 +1346,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       screen=null
       clearTimeout(timer)
       const now = new Date()
-      updateRewardLabel()
-      el('homeDate').textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
+      stamp.dateTime=now.toLocaleDateString('sv-SE')
+      stamp.textContent=now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})+' · '+now.toLocaleDateString('zh-CN',{weekday:'long'})
       const date = now.toLocaleDateString('sv-SE')
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1)
       const index=bookIndex(now)
@@ -1471,12 +1383,11 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
       }
       const prepared=followUp&&modelMode()!=='off'&&plannedQuestions.has(followUp.id)
       const ready=prepared?plannedQuestions.due(followUp.sources.at(-1),followUp.at,now):null
-      const current=screen=showToday(root,data,followUp,null,actions(past,now,hasLetter))
+      const current=screen=showToday(root,data,followUp,actions(hasLetter?past:null,now))
       ready?.then(value=>{
         if (value&&screen===current&&active===store&&!current.editor.isActive())
           current.setCheckIn(value)
       }).catch(()=>{})
-      privacy?.invite(root.querySelector('.today-page'))
       showPending()
       const shift = [5,9,16,19,24].find(hour => hour > now.getHours())
       const sceneChange = +new Date(now.getFullYear(),now.getMonth(),now.getDate(),shift)
@@ -1486,7 +1397,8 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
     update(rows)
     panel = {
       update, complete:()=>update(rows,true), refreshIdle:()=>update(rows),
-      canStart:()=>screen.canStart(),begin:starter=>screen.begin(starter),
+      canStart:()=>screen.canStart(),
+      begin:()=>screen.editor.focus(),
       isRecording:()=>screen?.editor.isRecording(),
       resume(slot) {
         if(slot!==(screen.followId?'follow/'+screen.followId:'moment')) return false
@@ -1512,7 +1424,6 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
     })
     panel = { destroy:tour.destroy }
   } else if (target === 'echo') panel = mountEcho(root, shared)
-  else if (target === 'calendar') panel = mountCalendar(root, shared)
   else if (target === 'profile')
     panel = mountProfile(root, {
       rows,
@@ -1536,12 +1447,14 @@ function navigate(target, {examples = false, filter = 'all', mode} = {}) {
           : null,
       beforeSignOut: disconnectPush,
       onError: problem,
-      club, favorites, onCheckIn:openCheckIn,
+      favorites, onCheckIn:openCheckIn,
       privacy, onCompanion:()=>openMemories(),
       onExamples:shared.onExamples,
-      onCollection:kind=>{
-        if (kind==='days') navigate('calendar')
-        else navigate('echo', {mode:kind==='capsules'?'capsules':'feed', filter:kind==='saved'?'saved':'all'})
+      onLetters:()=>openLetters(),
+      onGarden:()=>openGarden(),
+      onAlbum:()=>{
+        const now=new Date()
+        openAlbum(homePost(bookIndex(now),now,readFollowState('echo-follow/'+scope())))
       },
       shareOptions: shared,
       onLocalSwitch: localSwitch,
@@ -1611,7 +1524,7 @@ function editor(root,target,active,composerOptions = {}) {
             if (store !== active) return
             if (composerOptions.inline) panel?.complete?.()
             else if (composerOptions.resumeSlot) panel?.refreshIdle?.()
-            if (target==='edit') navigate('calendar')
+            if (target==='edit') navigate('echo',{mode:'feed'})
             if(openRecord(saved)) detail(saved,!record)
             else {
               el('modal').close()
@@ -1642,10 +1555,10 @@ document.querySelectorAll('[data-tab]').forEach(
     }),
 )
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && store) { updateRewardLabel(); applyLook(); refresh().catch(problem) }
+  if (!document.hidden && store) { applyLook(); refresh().catch(problem) }
 })
 setInterval(() => {
-  if (!document.hidden && store?.cloud && ['echo', 'calendar'].includes(page))
+  if (!document.hidden && store?.cloud && page==='echo')
     refresh().catch(problem)
 }, 45000)
 function enableOfflineReading() {

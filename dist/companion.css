@@ -1,13 +1,5 @@
 /* Keep the writing surface quiet. Related memories live in the cloud and
    each optional response stays with the words it is responding to. */
-.cloud-scene #homeReview,.cloud-scene #cloudHome {
-  display:inline-flex;align-items:center;gap:4px;position:absolute;
-  right:12px;top:11px;padding:6px 10px;border-radius:22px;
-  background:#fffc;color:#314d40;font-size:.78rem;min-height:32px;
-  box-shadow:0 1px 5px #27443306;
-}
-#homeReview svg {width:16px}
-.cloud-scene #cloudHome {right:auto;left:12px;}
 .memory-hero .memory-dress#changeLook {position:static;min-height:34px;align-self:center;margin-left:auto;flex:none;background:#e9eee4;font-size:.82rem}
 #followControls:empty,#cloudFollow:empty,.cloud-offer:empty,.memory-status:empty,.memory-model:empty{display:none}
 #cloudFollow:not(:empty){margin:.65rem 0 0}
@@ -108,8 +100,6 @@
 .life-demo .try-cloud{display:block;margin:14px auto 0}
 .profile-page .profile-cloud {width:100%;padding-inline:16px}
 @media(max-width:360px),(max-height:700px) {
-  .cloud-scene #cloudHome {font-size:.74rem;left:8px}
-  .cloud-scene #homeReview {font-size:.74rem;right:8px;gap:3px}
   .reply-friend .buddy{--bd-size:52px}
   .memory-hero .buddy{--bd-size:63px}
   .cloud-preview>p{font-size:.81rem}

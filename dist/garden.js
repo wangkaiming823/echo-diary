@@ -28,16 +28,6 @@ const perBed=9
 const labelFor=plant=>flowerNames[plant.mood]
 const describe=plant=>dateLabel(plant.time)+' · '+moods[plant.mood]+' · '+labelFor(plant)
 
-export function bloomButton(plant,added,open) {
-  const b=button('', 'bloom-receipt',open)
-  const image=elem('span','sprouting')
-  image.innerHTML=flowerImage(plant)
-  const title=elem('span','',labelFor(plant)+(added&&plant.full?'又开了':'开了'))
-  title.append(elem('b','','去花园看看 ›'))
-  b.append(image,title)
-  return b
-}
-
 export function mountGarden(area,options) {
   const {preview,start,read,continueStory,original}=options
   let plants=preview ? shop : options.plants
@@ -173,7 +163,7 @@ export function showVisitor(area,past,{read,answer,putAway}) {
 
 // Keep the recipient view a separate layer. No looking up a diary, sign-in,
 // fetching images, adding records, or writing a visit for an incoming link.
-export function mountGift(area,gift,{reply,start,welcome}) {
+export function mountGift(area,gift,{reply,start}) {
   const card=elem('div','gift-letter')
   const preview=elem('canvas','gift-preview')
   preview.setAttribute('role','img')
@@ -186,13 +176,6 @@ export function mountGift(area,gift,{reply,start,welcome}) {
     unwrap.textContent='正在拆开…'
     try {
       if(!await drawBouquet(preview,gift.flowers,gift.caption)||!card.isConnected)return
-      if(welcome) {
-        card.classList.add('welcome-letter')
-        copy.textContent=welcome
-        actions.replaceChildren(button('也想送花','',reply),button('写下这一刻','garden-main',start))
-        card.replaceChildren(preview,copy,actions)
-        return
-      }
       let blob
       const save=button('保存图片','',()=>{
         if(!blob)return
@@ -222,6 +205,5 @@ export function mountGift(area,gift,{reply,start,welcome}) {
   actions.append(unwrap)
   card.append(face,copy,actions)
   area.append(card)
-  if(welcome)unwrap.click()
   return ()=>card.remove()
 }

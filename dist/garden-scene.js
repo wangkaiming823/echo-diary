@@ -1,6 +1,4 @@
 import {flowerSvg} from './botany.js'
-import {visitorSvg,visitorNames} from './visitors.js'
-import {choiceIcon} from './seeds.js'
 
 // Draw the same hillside in the small writing scene and behind the flower beds.
 // The clock, costume and time of day are applied through the existing sky styles.
@@ -70,69 +68,4 @@ export const landscape=`<svg class="garden-hills" viewBox="0 0 360 196" preserve
 
 export function flowerImage({mood,variant,full}) {
   return `<svg viewBox="0 0 100 128" aria-hidden="true" class="garden-plant">${flowerSvg(mood,variant,full)}</svg>`
-}
-
-const stalks=[[27,14,15],[7,10,14],[71,13,12],[94,9,12],[20,20,11],[65,15,10],[35,10,10],[14,7,12]]
-const sprout=`<svg viewBox="0 0 46 46" aria-hidden="true"><path d="M23 43Q24 26 18 22" stroke="#48755b" stroke-width="3" fill="none"/><path d="M23 30Q3 30 3 12Q23 13 23 30" fill="#74a05d"/><path d="M22 26Q20 6 43 5Q42 25 22 26" fill="#a9c771"/><path stroke="#507b57" stroke-width="1.8" fill="none" stroke-linecap="round" d="M22 29 11 20M22 31Q23 22 34 14"/></svg>`
-
-export function mountLandscape(scene, buddy, actions) {
-  const gate=scene.querySelector('#gardenGate')
-  const {flowers,hasLetter,welcome}=actions
-  const past=hasLetter&&actions.past
-  const plot=scene.querySelector('.garden-front')
-  const character=scene.querySelector('#todayBuddy')
-  const icon=scene.querySelector('.cloud-token')
-  const rain=scene.querySelector('.cloud-rain')
-  const visitor=scene.querySelector('.mail-guest')
-  const beds=past?stalks.filter(([x])=>x>=26):stalks
-  plot.innerHTML=beds.map(([x,b,w],i)=>{
-    const plant=flowers[i]
-    if(!plant && (i!==0 || past || welcome))return ''
-    return `<span class="front-stem" style="left:${x}%;bottom:${b}%;width:${w}%">${plant?flowerImage(plant):sprout}</span>`
-  }).join('')
-  gate.onclick=()=>actions.garden()
-  gate.setAttribute('aria-label','我的花园'+(flowers.length?'，'+flowers.length+' 株':''))
-  if (welcome) {
-    visitor.hidden=false
-    visitor.setAttribute('aria-label','拆开小云朵的见面礼')
-    visitor.innerHTML=visitorSvg(0)+'<span>见面礼</span>'
-    visitor.onclick=actions.welcome
-  } else if (past) {
-    visitor.hidden=false
-    visitor.setAttribute('aria-label',visitorNames[past.kind]+'捎来了'+past.label+'的日记')
-    visitor.innerHTML=visitorSvg(past.kind)+'<span>有封信</span>'
-    visitor.onclick=()=>actions.visit()
-  }
-  const preview=document.createElement('span')
-  preview.className='live-stem'
-  plot.append(preview)
-  let end, showing
-  function previewMood(mood,concealed){
-    // An in-progress plant is only a visual cue. It never goes into a bed,
-    // survives a hidden draft or becomes available to the bouquet picker.
-    visitor.hidden=!!(concealed||mood!=null||(!welcome&&!past))
-    if (showing===mood)return
-    showing=mood
-    scene.classList.toggle('planting',mood!=null)
-    preview.innerHTML=mood==null?'':flowerImage({mood,variant:1,full:false})
-  }
-  function shower(choice) {
-    clearTimeout(end)
-    if(choice)icon.innerHTML=choiceIcon(choice)
-    buddy.setState('saved',690)
-    scene.classList.remove('sprinkling')
-    // The splash never changes the selected mood, text or recording state.
-    rain.replaceChildren()
-    const colors=['#ffdf82','#ffae9c','#f8fff1','#c0e0f1','#dfc2f6']
-    for(let i=0;i<19;i++) {
-      const drop=document.createElement('i')
-      drop.style.cssText=`left:${3+(i*37)%94}%;--delay:${(i*113)%510}ms;--sway:${i%2?18:-17}px;color:${colors[i%5]}`
-      rain.append(drop)
-    }
-    void rain.offsetWidth
-    scene.classList.add('sprinkling')
-    end=setTimeout(()=>{scene.classList.remove('sprinkling');rain.replaceChildren()},1850)
-  }
-  character.onclick=()=>shower()
-  return {shower, previewMood, clear:()=>icon.replaceChildren(), destroy:()=>clearTimeout(end)}
 }

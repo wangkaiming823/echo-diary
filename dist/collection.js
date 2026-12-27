@@ -1,5 +1,3 @@
-import { isMoment, motifFor } from './moments.js'
-import { postage } from './stamps.js'
 import { inJournal, isGuestExample, moods } from './storage.js'
 
 const stamp = time => new Date(time).toLocaleDateString('sv-SE')
@@ -9,10 +7,8 @@ const dateName = (time, now) => {
   const yesterday = new Date(now)
   yesterday.setDate(yesterday.getDate() - 1)
   if (stamp(when) === stamp(yesterday)) return '昨天'
-  return when.toLocaleDateString('zh-CN', {
-    year: when.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-    month:'long', day:'numeric',
-  })
+  if (when.getFullYear() !== now.getFullYear()) return stamp(time).replaceAll('-','.')
+  return when.toLocaleDateString('zh-CN', {month:'long', day:'numeric'})
 }
 
 // No record text in localStorage. Use the account scope, including for cloud
@@ -127,19 +123,15 @@ function mediaLabel(row) {
     .filter(([key]) => kinds.has(key)).map(([,label]) => label).join(' · ')
 }
 
-export function renderCollection(area, rows, options, state, detail, renderHighlights) {
+export function renderCollection(area, rows, options, state, detail) {
   const favorites = options.favorites?.read() || new Set()
   const examples = !!options.examples
   const all = collectionRows(rows,{examples})
   const now = new Date()
-  const filters = node('div','book-filters')
   const list = node('div','book-list')
-  const top = node('div','book-highlights')
   const group = node('section','book')
   group.setAttribute('aria-label', examples ? '示例日记' : '我的记录')
-  group.append(top, filters, list)
   area.replaceChildren(group)
-  let release
   const urls = new Set()
 
   function empty(title, body) {
@@ -148,12 +140,40 @@ export function renderCollection(area, rows, options, state, detail, renderHighl
     return wrap
   }
   if (!all.length) {
-    const start = empty('从今天的一个小片段开始','一句话、一张照片，或一小段声音，都可以。')
-    start.append(button('book-new','写第一篇日记', options.onCompose))
-    if (options.onExamples) start.append(button('book-examples','先看看示例日记', options.onExamples))
-    group.replaceChildren(start)
+    const start = empty('还没有日记','从今天的一件小事写起。')
+    if (!examples && options.onCompose)
+      start.append(button('book-new','写第一篇日记', options.onCompose))
+    group.append(start)
     return () => {}
   }
+
+  // Keep the one filter control beside the most recent date, including when
+  // a filter has no matches. Opening the options pushes the list down in flow.
+  const header = node('div','book-toolbar')
+  const heading = node('h3','book-date')
+  const filters = node('div','book-filters')
+  filters.setAttribute('role','group')
+  filters.setAttribute('aria-label','筛选日记')
+  const toggle = button('book-filter-toggle','',()=>showFilters(filters.hidden))
+  const label = node('span','')
+  toggle.append(label)
+  const clear = button('book-filter-clear','清除',()=>{
+    state.filter = 'all'
+    state.mood = mood.value = ''
+    state.limit = 10
+    showFilters(false)
+    update()
+    toggle.focus({preventScroll:true})
+  })
+  clear.setAttribute('aria-label','清除筛选')
+  function showFilters(open) {
+    state.filtersOpen = open
+    filters.hidden = !open
+    toggle.setAttribute('aria-expanded',String(open))
+  }
+  showFilters(!!state.filtersOpen)
+  header.append(heading,toggle,clear)
+  group.append(header,filters,list)
   const choices = examples ? [['all','全部'],['media','影音']] :
     [['all','全部'],['saved','收藏'],['media','影音']]
   for (const [key,label] of choices) {
@@ -212,7 +232,7 @@ export function renderCollection(area, rows, options, state, detail, renderHighl
       thumbnail.src = URL.createObjectURL(photo.blob)
       urls.add(thumbnail.src)
       preview.append(thumbnail)
-    } else if (isMoment(row)) preview.append(postage(motifFor(row)))
+    }
     link.append(head, preview)
     item.append(link)
     if (options.onMark) item.append(bookmark(row, favorites, options.onMark))
@@ -220,39 +240,41 @@ export function renderCollection(area, rows, options, state, detail, renderHighl
   }
 
   function reset() {
-    release?.()
-    release = null
     for (const url of urls) URL.revokeObjectURL(url)
     urls.clear()
+  }
+  function showDate(title, time) {
+    title.replaceChildren(dateName(time,now),node('small','',new Date(time).toLocaleDateString('zh-CN',{weekday:'long'})))
   }
   function update() {
     reset()
     list.replaceChildren()
-    top.replaceChildren()
     const regular = state.filter === 'all' && !state.mood
-    if (regular) release = renderHighlights(top, all)
-    top.hidden = !top.childElementCount
+    const kind = state.filter !== 'all' && choices.find(([key])=>key === state.filter)?.[1]
+    const active = [kind,state.mood && moods[state.mood]].filter(Boolean).join(' · ')
+    label.textContent = active || '筛选'
+    toggle.setAttribute('aria-label',active ? '筛选，已选'+active : '筛选')
+    clear.hidden = regular
     for (const tab of filters.querySelectorAll('button')) {
       tab.setAttribute('aria-pressed', String(tab.dataset.filter === state.filter))
     }
     const results = regular ? all : collectionRows(all,{...state, favorites, examples})
     if (!results.length) {
+      heading.textContent = '筛选结果'
       const saved = state.filter === 'saved' && !state.mood
       const hint = empty(saved ? '还没有收藏' : '暂时没有这样的记录',
         saved ? '点日记右上角的书签，把想常看的那一篇留在这里。' : '换个心情或看看全部日记。')
-      hint.append(button('book-examples','查看全部',()=>{
-        state.filter = 'all'; state.mood = mood.value = ''; update()
-      }))
       list.append(hint)
       return
     }
-    let previousDay = ''
+    showDate(heading,results[0].time)
+    let previousDay = stamp(results[0].time)
     for (const row of results.slice(0, state.limit)) {
       const date = stamp(row.time)
       if (date !== previousDay) {
-        const heading = node('h3','book-date',dateName(row.time,now))
-        heading.append(node('small','',new Date(row.time).toLocaleDateString('zh-CN',{weekday:'long'})))
-        list.append(heading)
+        const title = node('h3','book-date')
+        showDate(title,row.time)
+        list.append(title)
         previousDay = date
       }
       list.append(line(row))

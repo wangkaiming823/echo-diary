@@ -4,7 +4,7 @@
   --sail:#fff5cf;--window:#f6ce75;--wall:#ffe6bb;--fence:#ffe6bf;
 }
 .cloud-scene.garden-sky {
-  height:clamp(155px,23vh,201px);
+  height:clamp(135px,calc(var(--phone-height) * .263),218px);
   background:linear-gradient(167deg,#b9e3ea,#e2f3e5 47%,#fff1c5 80%);
 }
 .garden-sky[data-scene=morning]{--bank:#a8cb82}
@@ -18,71 +18,11 @@
   --tree:#274957;--bush:#3c6e6b;--bank:#689282;--wood:#495158;--fleck:#bcd1a5;
   --sail:#e9d7bd;--window:#ffec90;--wall:#deb495;--fence:#9daf9e;
 }
-.garden-hills,.garden-front,.cloud-rain {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.garden-hills {z-index:-1}
-.front-stem {position:absolute;transform:translateX(-50%);max-width:64px}
-.front-stem svg,.garden-plant,.mail-guest svg,.visitor-face svg,.gift-carrier svg {display:block;width:100%;height:auto}
-.front-stem svg,.sprouting .garden-plant {filter:drop-shadow(0 2px 1px #3827121f)}
-.garden-sky #todayBuddy {position:relative;top:-2%;touch-action:manipulation}
-.garden-sky #todayBuddy .buddy {--bd-size:min(48vw,clamp(143px,20.4vh,179px))}
-.cloud-token {position:absolute;left:50%;top:70%;width:30px;color:#976341;transform:translate(-50%,-50%);pointer-events:none}
-.cloud-token svg {display:block;filter:drop-shadow(1px 1px 0 #fff8d2) drop-shadow(-1px -1px 0 #fff8d2)}
-.cloud-rain i {display:block;position:absolute;top:9%;width:8px;height:12px;border-radius:90% 0;background:currentColor;opacity:0}
-#gardenGate {
-  display:grid;place-items:center;position:absolute;right:3.8%;bottom:7%;width:22%;height:32%;
-  background:transparent;padding:0 0 12px;isolation:isolate;
-}
-#gardenGate::before {
-  content:'';position:absolute;z-index:-1;bottom:0;height:64%;width:10px;border-radius:4px;
-  border:1.5px solid #8d5836;background:linear-gradient(90deg,#bb7e51 30%,#e5b67b 30%);
-}
-#gardenGate span {
-  border:2px solid #986640;border-radius:6px 10px 6px 8px;display:flex;align-items:center;
-  padding:4px 8px;gap:4px;font-weight:650;font-size:.86rem;color:#55371f;
-  background:linear-gradient(#ffecb6,#f1c288);box-shadow:0 3px #8b5e3b,inset 0 1px #fff6d8;
-  transform:rotate(4deg);white-space:nowrap;
-}
-#gardenGate:active span {transform:rotate(-5deg)}
-#gardenGate b {font-size:1.22rem;line-height:1}
-.mail-guest {
-  position:absolute;bottom:8%;left:4%;width:22%;max-width:85px;padding:0;background:none;
-  filter:drop-shadow(0 2px 1px #3332);
-}
-.mail-guest span {
-  display:block;position:absolute;top:-19%;left:50%;white-space:nowrap;transform:translateX(-50%) rotate(-5deg);
-  padding:1px 8px;border-radius:12px;background:#fffbeb;color:#86422b;font-size:.73rem;font-weight:600;
-}
-.mail-guest span::after {content:'';position:absolute;bottom:-3px;left:44%;border:4px solid transparent;border-bottom:none;border-top-color:#fffbeb}
-.mail-guest:active {scale:.95}
-#seedChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
-#seedChoices button {
-  --key:#f7e6cd;--edge:#e8cdac;--paint:#b76639;
-  display:flex;align-items:center;justify-content:center;gap:7px;min-height:45px;padding:6px 2px;
-  font-size:.91rem;font-weight:600;color:#67472b;border-radius:14px;background:var(--key);box-shadow:0 3px var(--edge);
-  transition:transform .18s,box-shadow .18s;touch-action:manipulation;
-}
-#seedChoices button:nth-child(2){--key:#dfeeda;--edge:#c3dcbd;--paint:#49835a;color:#315b43}
-#seedChoices button:nth-child(3){--key:#e1e5f7;--edge:#c9cfea;--paint:#727fb8;color:#494f7d}
-#seedChoices svg{flex:none;display:block;width:22px;color:var(--paint);filter:drop-shadow(0 1px #fff8e8)}
-#seedChoices button:is(:active,[aria-pressed=true]){
-  transform:translateY(2px);box-shadow:inset 0 0 0 1.6px var(--paint),0 1px var(--edge);
-}
-#seedChoices button:focus-visible,.garden-page button:focus-visible,.garden-sky button:focus-visible{outline:2px solid #374f43;outline-offset:2px}
-.has-seeds #dailyQuestion {display:none}
-.has-seeds #dailyHeading {font-size:1.13rem;line-height:1.45}
-.has-seeds #openingLabel {font-weight:550;letter-spacing:.045em}
-.has-seeds #oneLine {margin-top:17px;padding-top:9px}
-.has-seeds #oneLine .compose-words {min-height:2.1em;height:2.1em}
-.bloom-receipt {
-  display:flex;align-items:center;gap:6px;background:transparent;white-space:nowrap;min-height:52px;
-  padding:0;margin:-4px 0 -4px auto;font-size:.85rem;font-weight:600;color:#485c46;
-}
-.bloom-receipt span:not(.sprouting){text-align:left;line-height:1.45}
-.bloom-receipt b{display:block;font-weight:500;color:#58664a;font-size:.76rem}
-.sprouting {width:48px;flex:none}
-.bloom-receipt:disabled {opacity:.66}
-.moment-receipt .app-head:has(.bloom-receipt) {gap:5px;padding-inline:15px}
-.moment-receipt .app-head:has(.bloom-receipt) #mt{white-space:nowrap}
+.garden-hills {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.garden-plant,.visitor-face svg,.gift-carrier svg {display:block;width:100%;height:auto}
+.garden-sky #todayBuddy {position:relative;top:-3%;touch-action:manipulation;margin:auto}
+.garden-sky #todayBuddy .buddy {--bd-size:min(51vw,clamp(127px,calc(var(--phone-height) * .235),198px))}
+.garden-page button:focus-visible,.garden-sky button:focus-visible{outline:2px solid #374f43;outline-offset:2px}
 #modal.garden-dialog {width:min(405px,calc(var(--phone-width) - 22px));padding:0;max-height:calc(var(--phone-height) - 34px);border-radius:25px;background:#fcfbf4}
 .garden-dialog>.app-head {padding:11px 14px 9px 21px;margin:0;position:sticky;top:0;z-index:3;background:#fcfbf4}
 .garden-dialog #mt {font-size:1.15rem;color:#394f40}
@@ -159,57 +99,21 @@
 .gift-preview {display:block;width:min(100%,calc(var(--phone-height) * .45));height:auto;border-radius:7px;margin:0 auto 18px}
 .gift-write {margin:10px 0 0;padding-inline:12px}
 @media (max-width:355px),(max-height:680px){
-  .cloud-scene.garden-sky {height:149px}
-  .garden-sky #todayBuddy .buddy {--bd-size:139px}
-  #gardenGate span {font-size:.79rem;padding:3px 7px}
-  .cloud-token {width:25px;top:71%}
-  #seedChoices {gap:6px;margin-top:9px}
-  #seedChoices button{gap:4px;font-size:.83rem;min-height:42px}
-  #seedChoices svg {width:18px}
-  .has-seeds #dailyHeading {font-size:1.06rem}
-  .bloom-receipt {font-size:.78rem;gap:2px}
-  .sprouting {width:38px}
-  .bloom-receipt b {font-size:.74rem}
-  .moment-receipt #mt {letter-spacing:normal;font-size:.86rem}
-  .moment-receipt .app-head:has(.bloom-receipt) {padding-inline:10px}
-}
-@media (max-width:375px) {
-  .moment-receipt .app-head:has(.bloom-receipt) #mt{font-size:min(4vw,.9rem);letter-spacing:normal}
-  .bloom-receipt{font-size:min(3.9vw,.85rem)}
-  .sprouting{width:36px}
+  .cloud-scene.garden-sky {height:clamp(128px,23vh,154px)}
+  .garden-sky #todayBuddy .buddy {--bd-size:clamp(120px,22vh,146px)}
 }
 @media (prefers-reduced-motion:no-preference) {
   .wind-sails {animation:g-wind 27s linear infinite}
   .puffs {animation:g-drift 12s ease-in-out infinite alternate}
   .starlight {animation:g-star 3.5s ease-in-out infinite alternate}
-  .front-stem .garden-plant,.garden-flower .garden-plant {transform-origin:50% 95%;animation:g-sway 4s ease-in-out infinite alternate}
-  :is(.front-stem,.garden-flower):nth-child(even) .garden-plant{animation-delay:-3s;animation-duration:5s}
+  .garden-flower .garden-plant {transform-origin:50% 95%;animation:g-sway 4s ease-in-out infinite alternate}
+  .garden-flower:nth-child(even) .garden-plant{animation-delay:-3s;animation-duration:5s}
   .post-eyes {transform-origin:50% 50%;transform-box:fill-box;animation:g-blink 4.6s ease infinite}
-  .mail-guest {animation:g-poke 6s ease infinite}
-  .sprouting svg,.sprinkling .cloud-token svg {transform-origin:50% 100%;animation:g-grow .65s ease-out}
-  .sprouting .blossom-twin {transform-box:fill-box;transform-origin:50% 100%;animation:g-grow .5s .27s ease-out backwards}
-  .sprinkling .cloud-rain i {animation:g-rain 1.24s var(--delay) ease-in both}
   .gift-preview,.visitor-face {animation:g-grow .48s ease-out backwards}
 }
 @keyframes g-wind {to{transform:rotate(360deg)}}
 @keyframes g-drift {to{transform:translateX(13px)}}
 @keyframes g-star {from{opacity:.55}to{opacity:1}}
 @keyframes g-blink {0%,91%,97%,100%{transform:scaleY(1)}94%{transform:scaleY(.07)}}
-@keyframes g-poke {0%,72%,100%{transform:none}79%{transform:translateY(-4px) rotate(4deg)}89%{transform:rotate(-4deg)}}
 @keyframes g-sway {from{transform:rotate(3deg)}to{transform:rotate(-4deg)}}
 @keyframes g-grow {0%{transform:scale(.33);opacity:0}70%{transform:scale(1.07);opacity:1}100%{transform:scale(1);opacity:1}}
-@keyframes g-rain {
-  0%{transform:translateX(0) rotate(0);opacity:0}
-  18%,68%{opacity:1}
-  100%{opacity:0;transform:translate(var(--sway),16vh) rotate(200deg)}
-}
-
-
-.garden-sky.planting .front-stem{opacity:.4}
-.live-stem{position:absolute;bottom:9%;left:10%;width:19%;filter:drop-shadow(0 3px 1px #244d5240)}
-.live-stem:not(:empty)::before{content:'';position:absolute;inset:auto 4% -1% 6%;height:11%;background:#39593c42;border-radius:50%;z-index:-1}
-.welcome-letter .gift-preview {width:min(85%,calc(var(--phone-height) * .41))}
-.welcome-letter p{font-weight:550;margin:0 auto 14px;font-size:1rem;line-height:1.58;text-wrap:balance}
-@media(prefers-reduced-motion:no-preference){
-  .live-stem svg {transform-origin:50% 100%;animation:g-grow .48s ease-out}
-}

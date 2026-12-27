@@ -39,7 +39,6 @@ function action(text,fn,style) {
 export function pulseControls(stats,modal,notify) {
   const status=()=>stats.pendingErase()?'待删除':stats.choice()?'已参与':'未参与'
   const refresh=()=>{
-    if(stats.choice()!==null) document.querySelector('.pulse-invite')?.remove()
     const label=document.querySelector('.pulse-control small')
     if(label) label.textContent=status()+'　›'
   }
@@ -98,16 +97,6 @@ export function pulseControls(stats,modal,notify) {
   }
   window.addEventListener('storage',refresh)
   return {
-    invite(root) {
-      if (!root || stats.choice()!==null || root.querySelector('.pulse-invite')) return
-      const card=el('section','','pulse-invite')
-      const controls=el('div','','pulse-actions')
-      controls.append(action('了解详情',open,'pulse-more'))
-      buttons(controls)
-      card.append(el('strong','愿意参与使用统计吗？'),
-        el('p','按随机编号统计打开、写下、看到追问和补写。不上传日记和搜索词。'),controls)
-      root.append(card)
-    },
     control() {
       const button=action('',open,'rw-profile pulse-control')
       button.append(el('span','使用统计与隐私'),el('small',status()+'　›'))

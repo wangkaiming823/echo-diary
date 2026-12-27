@@ -1,3 +1,4 @@
+import {stamp} from './journal.js'
 import {shortQuote,dateLabel} from './companion-memory.js'
 import {motifs, vignette} from './vignettes.js'
 import {dailyOpening, motifFor, stampNames, collectMoments} from './moments.js'
@@ -77,17 +78,16 @@ export function mountAlbum(area, rows, {read, write, past, reply}) {
 }
 
 export function mountReceipt(area, row, options) {
-  const id = motifFor(row)
   const page = node('article','diary-note moment-letter')
   const date = new Date(row.time)
-  const post = action('','moment-stamp',options.album)
-  post.setAttribute('aria-label','查看我的邮票册，'+stampNames[id])
-  post.append(postage(id))
   const head = node('header','moment-head')
-  const label = node('div','moment-date')
-  label.append(node('time','',date.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'})),
-    node('span','',date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})+'  ·  '+moods[row.mood]))
-  head.append(post,label,options.bookmark)
+  const face=node('span','saved-mood')
+  face.innerHTML=stamp(row.mood)
+  const clock=date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
+  const label=node('time','moment-date',moods[row.mood]+' · '+clock)
+  label.dateTime=date.toISOString()
+  const read=action('查看日记 ›','moment-detail',options.read)
+  head.append(face,label,read)
   page.append(head)
   if (row.content) {
     const text = node('p','moment-original',row.content)
@@ -101,16 +101,9 @@ export function mountReceipt(area, row, options) {
     }
   }
   const release = options.media(page,row)
-  const foot = node('footer','moment-actions')
-  foot.append(action('查看日记','moment-detail',options.read),action('做成明信片','moment-print-btn',options.print))
   if (options.origin) page.append(options.origin)
   area.append(page)
   let buddy,stop,pending
-  if (options.added) {
-    const saved = node('p','reply-complete','补充的内容已写进原来的日记。')
-    saved.setAttribute('role','status')
-    area.append(saved)
-  }
   if (options.memory) {
     const wrap = node('section',options.added?'reply-box continued':'reply-box')
     const question = node('div','reply-lead')
@@ -122,8 +115,6 @@ export function mountReceipt(area, row, options) {
     const jump=prior&&action(dateLabel(prior.time)+' · 你曾写下  ›','prior-open',()=>options.readPrior(prior))
     if(jump) {
       copy.append(jump,node('p','prior-quote',shortQuote(prior.content,53)))
-    } else {
-      copy.append(node('span','','小云朵'))
     }
     question.append(face,copy)
     const answer=node('div','receipt-answer')
@@ -131,7 +122,7 @@ export function mountReceipt(area, row, options) {
     const form = node('div','reply-form')
     const input = node('textarea')
     input.rows=1
-    input.placeholder=options.single?'再添一句，多开一朵…':'再添一句，写进这篇日记…'
+    input.placeholder='再写一句…'
     input.setAttribute('aria-label','补充到同一篇日记')
     const status = node('div','reply-status')
     status.setAttribute('role','status')
@@ -179,7 +170,7 @@ export function mountReceipt(area, row, options) {
       send.disabled=!input.value.trim()
       const editing=!!input.value.trim()
       later.hidden=editing
-      for(const b of [post,...foot.children,options.origin,jump,options.bloom]) if (b) b.disabled=editing
+      for(const b of [read,options.origin,jump]) if (b) b.disabled=editing
       status.textContent=''
     }
     options.guard(()=>!input.value.trim())
@@ -190,13 +181,12 @@ export function mountReceipt(area, row, options) {
     if(!jump) {
       copy.append(answer)
       if(!answer.children.length) {
-        copy.querySelector('span').textContent='接着记'
+        copy.prepend(node('span','','接着记'))
         face.hidden=true
       }
       wrap.append(question,form,followActions)
     } else wrap.append(question,answer,form,followActions)
     area.append(wrap)
   }
-  area.append(foot)
   return () => { pending?.abort();stop?.();release();buddy?.destroy() }
 }
