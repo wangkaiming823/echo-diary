@@ -1,0 +1,136 @@
+/* Installed apps use the whole WebView. Keep the browser's phone mock-up out
+   of iPad, split view and landscape. Android's SystemBars supplies CSS insets
+   where the WebView does not expose the native safe area through env(). */
+:root {
+  --phone-inset: 0px;
+  --phone-radius: 0px;
+  --phone-width: 100vw;
+  --phone-height: 100vh;
+  --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --inset-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --inset-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --page-gutter: 16px;
+  --reading-edge: max(var(--page-gutter), calc((100vw - 744px) / 2));
+  -webkit-text-size-adjust: 100%;
+}
+@supports (height: 100dvh) {
+  :root { --phone-height: 100dvh; }
+}
+body { min-height: var(--phone-height); background: var(--surface); }
+.phone-frame { box-shadow: none; }
+main {
+  padding-top: max(var(--page-gutter), calc(var(--inset-top) + 8px));
+  padding-left: max(var(--reading-edge), calc(var(--inset-left) + var(--page-gutter)));
+  padding-right: max(var(--reading-edge), calc(var(--inset-right) + var(--page-gutter)));
+  scroll-padding-block: calc(var(--inset-top) + 12px) 16px;
+}
+.dock {
+  padding-bottom: max(8px, var(--inset-bottom));
+  padding-left: max(4px, var(--inset-left), calc((100vw - 800px) / 2));
+  padding-right: max(4px, var(--inset-right), calc((100vw - 800px) / 2));
+}
+#toast { bottom: calc(78px + var(--inset-bottom)); }
+
+/* Keep the cloud illustration and the current writing line in view. */
+.memory-hero { margin-right: 0; padding-right: 2px; }
+#oneLine textarea { scroll-margin-bottom: 96px; }
+@media (max-width: 559px) and (max-height: 620px) {
+  main > .app-head { min-height: 38px; }
+  .cloud-scene.garden-sky { height: clamp(96px, calc(var(--phone-height) * .21), 128px); }
+  .garden-sky #todayBuddy .buddy { --bd-size: clamp(88px, calc(var(--phone-height) * .19), 116px); }
+  #oneLine .compose-words { min-height: 3.7rem; }
+  .quick-check { padding-top: 0; }
+}
+
+/* Keep the app's native sheet background edge-to-edge below its safe content. */
+body dialog[open]:not(.voice-sheet) {
+  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+  max-width: min(600px, calc(100vw - var(--inset-right) - var(--inset-left) - 18px));
+  max-height: calc(var(--phone-height) - var(--inset-top) - var(--inset-bottom) - 24px);
+}
+dialog.voice-sheet {
+  inset-inline: var(--inset-left) var(--inset-right);
+  max-width: min(640px, calc(100vw - var(--inset-left) - var(--inset-right)));
+  max-height: calc(var(--phone-height) - var(--inset-top) - 8px);
+}
+.voice-sheet #mb { padding-bottom: max(16px, var(--inset-bottom)); }
+@media (min-width: 600px) {
+  :root { --page-gutter: 28px; }
+  main > .app-head { min-height: 54px; margin-bottom: 12px; }
+  main h1 { font-size: 2rem; }
+  .today-page { gap: 22px; }
+  .cloud-scene.garden-sky {
+    --scene-height: min(390px, 44vw, calc(var(--phone-height) * .35));
+    height: var(--scene-height);
+  }
+  .garden-sky #todayBuddy .buddy { --bd-size: calc(var(--scene-height) * .85); }
+  .cloud-scene .garden-hills {
+    height: auto;
+    min-height: 100%;
+    aspect-ratio: 2;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .desk { padding: 25px 30px 20px; margin-top: -54px; }
+  #dailyHeading { font-size: 1.28rem; }
+  #oneLine .compose-words { min-height: clamp(6rem, 16vh, 14rem); }
+  #moodStrip { max-width: 580px; margin-inline: auto; }
+  #moodStrip svg { width: 50px; }
+  #moodStrip button { min-height: 80px; font-size: .9rem; }
+  .dock { padding-top: 10px; }
+  .dock button { min-width: 88px; font-size: .84rem; }
+  .book-open { padding: 18px 22px; }
+  .book-entry .book-mark { top: 10px; right: 12px; }
+  .book-copy strong { font-size: 1.08rem; }
+  .book-copy > span { font-size: .97rem; }
+  .rf-tabs button { min-height: 44px; font-size: 1rem; }
+  .rf-calendar .rf-grid { gap: 10px 5px; }
+  .rf-calendar .rf-grid button { gap: 5px; font-size: .95rem; padding-block: 8px; }
+  .rf-calendar .rf-grid i { width: 40px; }
+  .rf-grid .rf-day-count { right: 15%; }
+  .rf-pool { height: clamp(300px, 51vh, 655px); }
+  .profile-menu > button, .profile-menu > details > summary { min-height: 62px; }
+  dialog.life-dialog, dialog.receipt-dialog {
+    width: min(600px, calc(100vw - 56px));
+  }
+  .life-review { padding: .7rem 1.6rem 1.6rem; }
+  .life-dialog > .app-head { padding: .9rem 1.2rem .4rem 1.6rem; }
+  .life-passage { font-size: 1.08rem; }
+  .life-tabs button, .life-write { min-height: 42px; }
+  dialog.voice-sheet { inset-block: var(--inset-top) var(--inset-bottom); margin: auto; border-radius: 22px;
+    max-height: calc(var(--phone-height) - var(--inset-top) - var(--inset-bottom) - 24px); }
+  .voice-sheet #mb { padding-bottom: 16px; }
+}
+
+@media (min-width: 600px) and (max-height: 860px) {
+  :root { --page-gutter: 20px; }
+  main > .app-head { min-height: 44px; margin-bottom: 8px; }
+  .today-page { gap: 14px; }
+  .cloud-scene.garden-sky { --scene-height: min(290px, 42vw, calc(var(--phone-height) * .32)); }
+  .desk { padding: 16px 24px; margin-top: -36px; }
+  #oneLine .compose-words { min-height: clamp(5rem, 12vh, 7rem); }
+  #moodStrip button { min-height: 68px; }
+  #moodStrip svg { width: 40px; }
+}
+
+/* A short landscape phone has room for the prompt beside the hill. */
+@media (min-width: 560px) and (max-height: 540px) {
+  :root { --page-gutter: 14px; }
+  main > .app-head { min-height: 40px; margin-bottom: 4px; }
+  main h1 { font-size: 1.4rem; }
+  .today-page { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; }
+  .cloud-scene.garden-sky { --scene-height: clamp(104px, 17vw, 162px); height: var(--scene-height); }
+  .garden-sky #todayBuddy .buddy { --bd-size: calc(var(--scene-height) * .85); }
+  .desk { grid-area: 1 / 2 / 3; margin: 0; padding: 12px 16px; }
+  #dailyHeading { font-size: 1.03rem; }
+  #oneLine .compose-words { min-height: 4.3rem; }
+  .quick-check { grid-column: 1; padding-top: 0; }
+  #dailyNote { margin-bottom: 2px; }
+  #moodStrip button { min-height: 56px; font-size: .76rem; }
+  #moodStrip svg { width: min(100%, 34px); }
+  .past-letter { grid-column: 1/-1; }
+  .dock { padding-top: 2px; }
+  .dock button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; }
+  .dock b svg { margin-bottom: 0; }
+}

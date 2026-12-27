@@ -1,116 +1,70 @@
 import { webview } from '@kit.ArkWeb'
 import { abilityAccessCtrl, common } from '@kit.AbilityKit'
-import { picker, fileIo as fs, fileUri } from '@kit.CoreFileKit'
-import { notificationManager } from '@kit.NotificationKit'
-import { reminderAgentManager } from '@kit.BackgroundTasksKit'
-import { util } from '@kit.ArkTS'
-import { systemShare } from '@kit.ShareKit'
-import { uniformTypeDescriptor as utd } from '@kit.ArkData'
+import { picker } from '@kit.CoreFileKit'
+import { DiaryBridge } from '../DiaryBridge'
 
-class DiaryNative {
-  constructor(private context: common.UIAbilityContext, private controller: webview.WebviewController) {}
-
-  invoke(id: number, method: string, data: string): void {
-    if (!Number.isSafeInteger(id)) return
-    this.execute(method, data).then((ok: boolean) => {
-      this.result(id, ok)
-    }).catch(() => this.result(id, false))
-  }
-
-  private result(id: number, ok: boolean): void {
-    this.controller.runJavaScript('window.echoResult(' + id + ',' + ok + ')').catch(() => {})
-  }
-
-  private async execute(method: string, data: string): Promise<boolean> {
-    if (method === 'permission') {
-      await notificationManager.requestEnableNotification(this.context)
-      return notificationManager.isNotificationEnabled()
-    }
-    if (method === 'schedule') {
-      const dates: number[] = JSON.parse(data) as number[]
-      await reminderAgentManager.cancelAllReminders()
-      for (let i = 0; i < Math.min(20, dates.length); i++) {
-        const seconds = Math.ceil((dates[i] - Date.now()) / 1000)
-        if (seconds < 1) continue
-        const request: reminderAgentManager.ReminderRequestTimer = {
-          reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_TIMER,
-          triggerTimeInSeconds: seconds,
-          title: '回声日记',
-          content: '有一颗胶囊到时间了',
-          notificationId: i + 1,
-          wantAgent: { pkgName: this.context.abilityInfo.bundleName, abilityName: 'EntryAbility' }
-        }
-        await reminderAgentManager.publishReminder(request)
-      }
-      return true
-    }
-    if (method !== 'share' && method !== 'backup') return false
-    let path = this.context.cacheDir + '/mood.png'
-    if (method === 'backup') {
-      const destinations = await new picker.DocumentViewPicker(this.context).save({newFileNames:['回声日记.json']})
-      if (destinations.length === 0) return false
-      path = destinations[0]
-    }
-    const bytes = new util.Base64Helper().decodeSync(data)
-    const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
-    try {
-      if (fs.writeSync(file.fd, bytes.buffer) !== bytes.byteLength) return false
-    } finally {
-      fs.closeSync(file)
-    }
-    if (method === 'share') {
-      const card = new systemShare.SharedData({
-        utd: utd.UniformDataType.PNG,
-        uri: fileUri.getUriFromPath(path),
-        title: '我的心情收集册'
-      })
-      await new systemShare.ShareController(card).show(this.context)
-    }
-    return true
-  }
-}
+// The packaged page has one stable local origin. Imported files are never
+// navigated to, and cannot become a page with access to the native bridge.
+const HOME: string = 'resource://rawfile/index.html'
+const BRIDGE_PERMISSION: string =
+  '{"javascriptProxyPermission":{"urlPermissionList":[{"scheme":"resource","host":"rawfile","port":"","path":"/index.html"}]}}'
 
 @Entry
 @Component
 struct Index {
   private controller: webview.WebviewController = new webview.WebviewController()
-  private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext
-  private bridge: DiaryNative = new DiaryNative(this.context, this.controller)
+  private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext
+  private bridge: DiaryBridge = new DiaryBridge(this.context, this.controller)
 
   build() {
     Column() {
-      Web({ src: $rawfile('index.html'), controller: this.controller })
+      Web({ src: HOME, controller: this.controller })
         .javaScriptAccess(true)
         .domStorageAccess(true)
         .fileAccess(false)
-        .javaScriptProxy({ object: this.bridge, name: 'DiaryNative', methodList: ['invoke'], controller: this.controller })
+        .blockNetwork(true)
+        .geolocationAccess(false)
+        .javaScriptProxy({
+          object: this.bridge,
+          name: 'DiaryNative',
+          methodList: ['invoke', 'inAppRemindersOnly'],
+          controller: this.controller,
+          permission: BRIDGE_PERMISSION
+        })
         .onLoadIntercept((event) => {
           if (!event) return true
           const url = event.data.getRequestUrl()
-          return url.startsWith('http:') || url.startsWith('https:') || url.startsWith('data:')
+          if (event.data.isMainFrame()) return url.split('#')[0] !== HOME
+          return !url.startsWith('resource://rawfile/') && !url.startsWith('blob:') && !url.startsWith('data:image/')
         })
         .onPermissionRequest((event) => {
           if (!event) return
           const request = event.request
-          const audio = request.getAccessibleResource().filter((item: string) => item.toLowerCase().includes('audio'))
-          if (audio.length === 0) {
+          const resources = request.getAccessibleResource()
+          const origin = request.getOrigin()
+          if ((origin !== 'resource://rawfile' && origin !== 'resource://rawfile/' && origin !== HOME) ||
+            resources.length !== 1 || resources[0] !== ProtectedResourceType.AUDIO_CAPTURE) {
             request.deny()
             return
           }
           abilityAccessCtrl.createAtManager().requestPermissionsFromUser(this.context, ['ohos.permission.MICROPHONE'])
             .then((result) => {
-              if (result.authResults[0] === 0) request.grant(audio)
+              if (result.authResults[0] === 0) request.grant(resources)
               else request.deny()
-            }).catch(() => request.deny())
+            }, () => request.deny())
         })
         .onShowFileSelector((event) => {
           if (!event) return false
           const selection = event.result
+          const mode = event.fileSelector.getMode()
+          if (mode !== FileSelectorMode.FileOpenMode && mode !== FileSelectorMode.FileOpenMultipleMode) {
+            selection.handleFileList([])
+            return true
+          }
           const options = new picker.DocumentSelectOptions()
-          options.maxSelectNumber = Number(event.fileSelector.getMode()) === 1 ? 6 : 1
+          options.maxSelectNumber = mode === FileSelectorMode.FileOpenMultipleMode ? 6 : 1
           new picker.DocumentViewPicker(this.context).select(options)
-            .then((files: string[]) => selection.handleFileList(files))
-            .catch(() => selection.handleFileList([]))
+            .then((files: string[]) => selection.handleFileList(files), () => selection.handleFileList([]))
           return true
         })
         .width('100%')

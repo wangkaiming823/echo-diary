@@ -2,7 +2,7 @@
   "name": "echo-diary-ui-checks",
   "private": true,
   "scripts": {
-    "test": "node --test smoke.test.mjs"
+    "test": "node --test smoke.test.mjs capsule-delete.test.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"

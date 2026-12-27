@@ -1,0 +1,31 @@
+name: Unsigned mobile builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/store-launch-v1]
+    paths: ['mobile/**', 'dist/**', '.github/workflows/native-check.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: ./mobile/unsigned-build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unsigned-${{ matrix.os }}
+          path: mobile/build/store/
+          retention-days: 3
+          if-no-files-found: error

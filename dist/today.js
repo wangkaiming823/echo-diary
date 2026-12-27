@@ -92,7 +92,7 @@ export function showToday(root,rows,followUp,actions) {
 
   // A real anniversary may offer one quiet return. Its source stays hidden until opened.
   const past=actions.past
-  const letter=past&&text('button',past.label+'的回声  ›')
+  const letter=past&&text('button',past.label+' · 回声  ›')
   if(letter){
     letter.className='past-letter'
     letter.hidden=true

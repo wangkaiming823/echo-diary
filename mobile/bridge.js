@@ -2,8 +2,34 @@ import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { LocalNotifications as alerts } from '@capacitor/local-notifications'
 
+// Share targets can open an Android content URI after the chooser closes.
+// Keep the private exported copy briefly. Never enumerate the user's files.
+const folder = 'echo-export'
+const directory = Directory.Cache
+const activeExports = new Set()
+async function cleanExports(all = false) {
+  const {files: root} = await Filesystem.readdir({directory, path: ''})
+  if (!root.some(item => item.name === folder && item.type === 'directory')) return
+  const {files} = await Filesystem.readdir({directory, path: folder})
+  for (const file of files) {
+    const stamp = /^(\d{13})-/.exec(file.name)
+    if (!stamp || file.type !== 'file' || /[/\\]/.test(file.name)) continue
+    const path = folder + '/' + file.name
+    if (all || (!activeExports.has(path) && Date.now() - Number(stamp[1]) >= 3600000)) {
+      await Filesystem.deleteFile({directory, path})
+    }
+  }
+}
+let cleanup = Promise.resolve()
+function clearExports(all) {
+  cleanup = cleanup.catch(() => {}).then(() => cleanExports(all))
+  return cleanup
+}
+clearExports(false).catch(() => {})
+
 let queue = Promise.resolve()
 globalThis.echoDevice = {
+  clearExports: () => clearExports(true),
   async share(blob, name) {
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader()
@@ -11,13 +37,17 @@ globalThis.echoDevice = {
       reader.onerror = () => reject(reader.error)
       reader.readAsDataURL(blob)
     })
-    const directory = Directory.Cache
-    const path = 'echo-export/' + Date.now() + '-' + name.replace(/[/\\]/g, '_')
-    const { uri } = await Filesystem.writeFile({ directory, path, data, recursive: true })
+    await clearExports(false).catch(() => {})
+    const path = folder + '/' + Date.now() + '-' + name.replace(/[/\\]/g, '_')
+    activeExports.add(path)
     try {
+      const { uri } = await Filesystem.writeFile({ directory, path, data, recursive: true })
       await Share.share({ title: name, files: [uri] })
+    } catch (error) {
+      await Filesystem.deleteFile({directory,path}).catch(() => {})
+      throw error
     } finally {
-      await Filesystem.deleteFile({ directory, path }).catch(() => {})
+      activeExports.delete(path)
     }
   },
   async permission(enable) {

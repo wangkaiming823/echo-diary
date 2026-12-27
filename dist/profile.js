@@ -290,13 +290,14 @@ export function mountProfile(root, options) {
     field('主题色', theme),
     field('字号', size),
     field('字体', font),
-    field('导航与语音语言', lang),
+    field(options.mobilePrivacy ? '导航语言' : '导航与语音语言', lang),
     apply,
-    notification,
+    typeof globalThis.DiaryNative?.inAppRemindersOnly === 'function'
+      ? element('p', '打开应用时，回声会提示已到期的胶囊。') : notification,
     status,
   )
 
-  const disposeLocalAI = localAISetting(settings, prefs, savePrefs)
+  const disposeLocalAI = options.mobilePrivacy ? () => {} : localAISetting(settings, prefs, savePrefs)
 
   if (cloud && session?.enrichEnabled) {
     const consent = element('input')
@@ -456,7 +457,7 @@ export function mountProfile(root, options) {
     try {
       const usage = (await navigator.storage?.estimate?.())?.usage
       capacity.textContent = Number.isFinite(usage)
-        ? '本浏览器已用 ' + (usage / 1048576).toFixed(1) + ' MB'
+        ? (options.mobilePrivacy ? '本机已用 ' : '本浏览器已用 ') + (usage / 1048576).toFixed(1) + ' MB'
         : ''
     } catch {
       capacity.textContent = ''
@@ -518,6 +519,11 @@ export function mountProfile(root, options) {
   companion.className = 'profile-cloud'
   decorateRow(companion, 'cloud')
   menu.append(companion, storage, settings, accounts)
+  if (options.mobilePrivacy) {
+    const info = button('隐私政策与帮助', options.mobilePrivacy)
+    decorateRow(info, 'privacy')
+    menu.append(info)
+  }
   if (options.privacy) {
     const privacy = options.privacy.control()
     privacy.classList.add('profile-row')

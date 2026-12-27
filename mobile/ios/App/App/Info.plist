@@ -5,7 +5,7 @@
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>回声日记</string>
 	<key>CFBundleExecutable</key>
@@ -27,7 +27,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>在添加附件时，拍摄照片或视频放进日记。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>按下录音按钮时，用麦克风录制语音日记。</string>
+	<string>按住说话时使用麦克风，录音随日记保存在本机。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>将你选择的照片或视频添加到日记。</string>
 	<key>UIApplicationSceneManifest</key>
@@ -55,7 +55,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

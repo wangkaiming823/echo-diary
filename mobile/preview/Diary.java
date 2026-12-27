@@ -46,9 +46,9 @@ public class Diary extends Activity {
         Uri u=req.getUrl();
         if (u.toString().startsWith(ORIGIN+"/") && !u.getPath().contains("..")) {
           String path=u.getPath().substring(1);
-          String mime=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":"text/html";
+          String mime=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":path.endsWith(".png")?"image/png":"text/html";
           try {
-            WebResourceResponse response=new WebResourceResponse(mime,"UTF-8",getAssets().open(path));
+            WebResourceResponse response=new WebResourceResponse(mime,mime.startsWith("image/")?null:"UTF-8",getAssets().open(path));
             response.setResponseHeaders(Collections.singletonMap("Content-Security-Policy",
               "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'"));
             return response;
@@ -109,7 +109,7 @@ public class Diary extends Activity {
   @Override protected void onResume(){super.onResume();web.onResume();}
   @Override protected void onDestroy(){web.destroy();super.onDestroy();}
   @Override public void onBackPressed(){
-    web.evaluateJavascript("(()=>{const all=document.querySelectorAll('dialog[open]'),d=all[all.length-1];if(d){const close=d.querySelector('#close')||d.querySelector('header button');if(close)close.click();else d.close();return true}const b=document.querySelector('[data-tab=today]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",v->{if(!"true".equals(v))moveTaskToBack(true);});
+    web.evaluateJavascript("(()=>{const all=document.querySelectorAll('dialog[open]'),d=all[all.length-1];if(d){const close=d.querySelector('#close')||d.querySelector('header button');if(close)close.click();else if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();return true}const b=document.querySelector('[data-tab=today]');if(b&&!b.hasAttribute('aria-current')){b.click();return true}return false})()",v->{if(!"true".equals(v))moveTaskToBack(true);});
   }
   public class Bridge {
     @JavascriptInterface public void invoke(int id,String method,String data){
@@ -130,6 +130,12 @@ public class Diary extends Activity {
               alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,dates.getLong(i),p);
           }
           finishCall(id,true);
+        } else if(method.equals("clearExports")){
+          File[] cache=getCacheDir().listFiles();
+          boolean ok=cache!=null;
+          if(cache!=null)for(File item:cache)
+            if(item.isFile() && item.getName().matches("[0-9a-fA-F-]{36}\\.png"))ok=item.delete()&&ok;
+          finishCall(id,ok);
         } else if(method.equals("backup")){
           final byte[] bytes=android.util.Base64.decode(data,0);
           runOnUiThread(()->{

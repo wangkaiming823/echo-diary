@@ -16,7 +16,7 @@ const required = new Set([
   'journal.js','moments.js','today.js','stamps.js','vignettes.js','moment-print.js','moments.css','moment-print.css','memory.js','collection.js','collection.css','index.html','styles.css','density.css','app.js','compose.css','compose.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','sponsor.css','sponsor.js','buddy.js',
   'reflection.js','reflection.css','enrichment.js','enrich-client.js','profile.js','storage.js','local-ai.js','vendor/profile-icons.js','vendor/lucide-LICENSE.txt','vendor/qrcode.js','vendor/qrcode-LICENSE.txt',
 ]);
-const optional = new Set(['try.html','try.js','try.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
+const optional = new Set(['privacy.html','support.html','store-info.css','try.html','try.js','try.css','sw.js','manifest.webmanifest','icon-192.png','icon-512.png']);
 const generated = new Set(['server/index.js','.openai/hosting.json']);
 // Vercel's project root is dist/. Its Node functions are not public
 // Worker assets. Keep the build's explicit allowlist for both directories.

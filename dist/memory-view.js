@@ -20,7 +20,7 @@ function field(text,control) {
   return label
 }
 
-export function mountMemory(root,{index,enabled,gentle=true,engine,cloud,care,planStore,change,link,
+export function mountMemory(root,{index,enabled,gentle=true,engine,cloud,care,offline=false,planStore,change,link,
     configure,read,write,review,returnTo,tryStory,wardrobe}) {
   const screen=el('section',null,'memory-book')
   const controller=new AbortController()
@@ -80,7 +80,7 @@ export function mountMemory(root,{index,enabled,gentle=true,engine,cloud,care,pl
   describe()
   source.onchange=()=>{describe();apply(()=>configure({companion:source.value}),source)}
   const model=el('div',null,'memory-model')
-  if(enabled) {
+  if(enabled && !offline) {
     settings.append(field('小云朵的回应',source),explanation,model)
     deviceStatus().then(state=>{
       if(controller.signal.aborted)return

@@ -1,7 +1,10 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
+import { createHash } from 'node:crypto'
+const policy = article('privacy','policy')
+const policyVersion = createHash('sha256').update(policy).digest('hex').slice(0,16)
 const files = [
-  'garden.js','garden-scene.js','garden-model.js','garden.css','profile.css','botany.js','visitors.js','bouquet.js','bouquet.css',
+  'icon-192.png','garden.js','garden-scene.js','garden-model.js','garden.css','profile.css','botany.js','visitors.js','bouquet.js','bouquet.css',
   'threads.js','memory-view.js','companion-memory.js','companion-ai.js','companion.css','device-companion.js','life-review.js','life-review.css','care-push.js',
     'lookup.css','lookup.js','discover.css','discover.js','participation.js','participation-view.js',
   'app.js','buddy.css','club.css','club.js','letters.js','letters.css','rewards.css','rewards.js','collection.css','collection.js','buddy.js','compose.css','compose.js','density.css',
@@ -19,9 +22,41 @@ for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
     buildSync({entryPoints:['../dist/app.js'],outfile:out+'/app.js',bundle:true})
     cpSync('device.js',out+'/device.js')
   }
-  let html = readFileSync('../dist/index.html','utf8').replace('<head>',
-    '<head>\n    <meta name="echo-offline" content="true" />'+
-    (native ? '\n    <script src="./bridge.js"></script>' : '<script src="./device.js"></script>'))
-  if(!native) html = html.replace('type="module"', 'defer')
+  for(const file of ['privacy.js','erase.js','native-layout.css','privacy.css']) cpSync(file,out+'/'+file)
+  const bridge=native?'bridge':'device'
+  const assets=native?"'self' capacitor:":"'self' resource:"
+  const csp = `default-src 'none'; script-src ${assets}; style-src ${assets} 'unsafe-inline'; img-src ${assets} data: blob:; media-src ${assets} data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`
+  const html = readFileSync('../dist/index.html','utf8')
+    .replace('<head>',`<head>
+    <meta name="echo-offline" content="true" />
+    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
+    .replace('</head>',`  <link rel="stylesheet" href="./native-layout.css" />
+    <link rel="stylesheet" href="./privacy.css" />
+  </head>`)
+    .replace('<div class="phone-frame">','<div class="phone-frame" hidden>')
+    .replace('<script type="module" src="./app.js"></script>',`<dialog id="mobilePrivacy" aria-labelledby="privacyTitle"></dialog>
+    <template id="policyTemplate">${policy}</template>
+    <template id="helpTemplate">${article('support','help')}</template>
+    <template id="licenseTemplate">${licenses(native)}</template>
+    <script src="./erase.js"></script>
+    <script src="./privacy.js" data-version="${policyVersion}" data-bridge-src="./${bridge}.js" data-app-src="./app.js" data-module="${native?'yes':'no'}"></script>`)
+  if (!html.includes('policyTemplate') || html.includes('<script type="module"')) throw Error('Unexpected app boot script')
   writeFileSync(out+'/index.html',html)
+}
+
+function article(page,id) {
+  const source=readFileSync('../dist/'+page+'.html','utf8')
+  const content=source.match(/<article[\s\S]*?<\/article>/)?.[0]
+  if(!content?.startsWith(`<article id="${id}">`) || /<script|(?:src|href)=/i.test(content))
+    throw Error('Missing or non-local policy content in '+page)
+  return content
+}
+function licenses(capacitor) {
+  const notices = [['Lucide','../dist/vendor/lucide-LICENSE.txt'],['QRCode','../dist/vendor/qrcode-LICENSE.txt']]
+  if(capacitor) for (const plugin of ['core','android','ios','filesystem','local-notifications','share','synapse'])
+    notices.push(['@capacitor/'+plugin,'node_modules/@capacitor/'+plugin+'/LICENSE'+(plugin==='synapse'?'.md':'')])
+  return '<article><h1>开源许可</h1>'+notices.map(([name,path])=>{
+    const body=readFileSync(path,'utf8').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    return `<h2>${name}</h2><pre>${body}</pre>`
+  }).join('')+'</article>'
 }

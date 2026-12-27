@@ -1,29 +1,38 @@
-# 回声日记 · 移动端内测
+# 回声日记 · 安装版
 
-三个工程共用仓库的 dist 客户端。正式包名尚未申请，当前使用 com.wangkaiming.echodiary。确定主体后，在三个工程和测试中统一替换，再由主体申请标识及签名。不要提交证书、私钥、签名配置或用户备份。
+首发面向中国大陆的个人免费版。iOS 与华为 Android 暂用 `com.wangkaiming.echodiary`，HarmonyOS 另用 `com.wangkaiming.echodiary.next`。两家商店尚需实名、登记及发布签名。正式版按本机模式运行，不接入网页端的转写、模型或参与统计。现有商业化方案仅供历史查阅。
 
-## 初始化
+[上架清单与演示路线](STORE.md) · [商店文案](listing.zh-Hans.json) · [隐私核对](PRIVACY-DRAFT.md) · [iOS](apple-release.md) · [华为 Android](android-store.md) · [原生鸿蒙](harmony-release.md) · [截图](store-shots/README.md)
 
-在 mobile 目录用 Node 24 执行以下命令。更新 dist 后重新同步。重绘图标可执行 node icons.mjs。
+## 从干净仓库准备
+
+在 mobile 目录使用 Node 24。使用本地 Chrome 测试时需要相邻的 qa 依赖。以下命令不提交审核或上传证书。
 
 ```sh
 npm ci
-npm test
+npm --prefix ../qa ci --ignore-scripts
 npm run sync
+npm test
+node --test android-store.test.mjs harmony-release.test.mjs erase.test.mjs privacy.test.mjs
+node harmony-release.mjs check
+node store-materials.mjs check
 ```
 
-| 平台 | 调试步骤 | 发布前检查 |
-| --- | --- | --- |
-| iOS | 安装完整 Xcode，执行 npx cap open ios。选择模拟器，真机调试需选择 Team | 确认 Bundle ID、隐私清单和权限说明，Archive 后上传 TestFlight |
-| 华为 Android | 使用 JDK 21，执行 ./android-sdk.sh。阅读并自行决定是否接受 SDK 协议 | 在 Android Studio 为 release 生成签名 APK，离线保管密钥，检查无 GMS 设备 |
-| 原生鸿蒙 | 在 DevEco Studio 打开 harmony，核对本机 SDK 与 API 12 基线，关联开发者项目并签名 | Stage / ArkTS 入口用 ArkWeb 打开本地资源。真机验证录音授权、文件选择、系统分享和本地通知后构建签名 APP |
+每次改动 dist、政策正文或原生桥后重新同步。`stage.mjs` 只拷贝列入清单的资源，生成两套相同隐私正文的本机页面。`unsigned-build.sh` 在配有对应 SDK 的 macOS 或 Linux 环境构建未签名包。GitHub Actions 的 Unsigned mobile builds 支持手动运行，使用临时托管机器，只有仓库读取权限。产物保留三天，须在到期前下载并核对校验和。截图脚本仅往测试副本放入虚构记录，截图若失败不会把构建冒充成已验收。
 
-Android 脚本使用 ANDROID_HOME 或本目录 .sdk。调试包在 android/app/build/outputs/apk/debug/。各平台 SDK 版本和提审门槛在构建前按最新控制台要求复核。
+```sh
+OUT="$(mktemp -d)"
+node store-materials.mjs export "$OUT/metadata"
+node harmony-release.mjs source "$OUT/EchoDiary-HarmonyOS-source.zip"
+node harmony-verify.mjs "$OUT/EchoDiary-HarmonyOS-source.zip"
+```
+
+保护好签名身份、密钥和口令。不要将其提交到仓库，也不要将其交给使用合作者代码的构建任务。
 
 ## 上架前验收
 
 - 飞行模式首次打开无示例，不显示云登录。保存文字日记，重启和覆盖安装后确认记录保留。验证多账号及退出后提醒清理。
-- 检查拒绝麦克风后仍可打字。允许后录音、播放、添加照片和视频，验证大文件、低存储和恢复失败。逐端核实系统转写的数据流，未确认前不宣称离线语音识别。
+- 检查拒绝麦克风后仍可打字。允许后录音、播放、添加照片和视频，验证大文件、低存储和恢复失败。安装版只提供本机录音，验证不会创建浏览器语音识别实例。
 - 封存两颗胶囊。未到期时检查回声中的日记、日历和搜索，再检查记忆、分享和备份。前后台分别验证到期提醒。iOS 与 Android 按时间去重，最多预排最近 60 个到期时间，再次打开后补排。检查系统节电造成的延迟。
 - 分享心情卡到文件与聊天应用，检查收件端能打开。备份包含明文私人内容，核对导出前的风险提示。用新设备还原，检查文字、媒体和排除的胶囊。
 - 在真机验证安全区、键盘、大字号、深色模式、系统返回、通知跳转和无网场景。鸿蒙需单独验证 rawfile 来源的 IndexedDB 持久化。
@@ -42,7 +51,14 @@ Android 脚本使用 ANDROID_HOME 或本目录 .sdk。调试包在 android/app/b
 - r8.jar 来自 com.android.tools:r8:8.7.18
 - apksig.jar 来自 com.android.tools.build:apksig:8.7.3
 
-生成 .sdk/preview/EchoDiary-preview.apk 后检查 v2、v3 签名和 ZIP 完整性。仅体验包和鸿蒙工程共用 device.js，预排最近 20 个不同到期时间。Android 预览提醒受节电策略影响，设备重启后需要重新打开应用刷新。语音转写取决于系统 WebView，无法识别时可保留录音、手动输入。备份走系统文件选择，心情卡走系统分享。
+生成 .sdk/preview/EchoDiary-preview.apk 后检查 v2、v3 签名和 ZIP 完整性。体验包和鸿蒙工程共用 device.js。体验包预排最近 20 个不同到期时间，鸿蒙版使用应用内提醒。Android 预览提醒受节电策略影响，设备重启后需要重新打开应用刷新。可保留录音、手动输入。备份走系统文件选择，心情卡走系统分享。
+
+有旧版体验包时，下面两项检查只读取安装包，使用临时空白浏览器容器与静音音频，不访问设备里的个人日记。
+
+```sh
+java -cp .sdk/preview/apksig.jar preview/VerifyUpdate.java "$OLD_APK" .sdk/preview/EchoDiary-preview.apk
+node preview/upgrade.mjs "$OLD_APK" .sdk/preview/EchoDiary-preview.apk
+```
 
 ## 小云朵验收
 

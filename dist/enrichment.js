@@ -16,7 +16,9 @@ export function extractedFields(content) {
   const sentences = content.match(/[^。！？!?；;\n]+[。！？!?；;]?/gu) || []
   for (const sentence of sentences) {
     const clauses = []
-    const pieces = sentence.split(/(?<=[，,])|(?=接下来|明天打算|我打算|我觉得|我感觉|心里觉得)/u)
+    // Preserve punctuation without requiring lookbehind in older iOS WebViews.
+    const pieces = sentence.replace(/[，,]/gu,'$&\n')
+      .split(/\n|(?=接下来|明天打算|我打算|我觉得|我感觉|心里觉得)/u).filter(Boolean)
     for (const piece of pieces) {
       // Keep the complement of a negation together: 不是我打算休息。
       if (clauses.length && negatedPrefix.test(clauses.at(-1).slice(-40))) clauses[clauses.length - 1] += piece

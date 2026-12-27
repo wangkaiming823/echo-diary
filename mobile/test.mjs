@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync, readdirSync} from 'node:fs'
 const read = name => readFileSync(name,'utf8')
 const config = JSON.parse(read('capacitor.config.json'))
-test('all native projects agree on the offline app and identifier',()=>{
+test('offline Apple and Android IDs match, HarmonyOS reserves a distinct package',()=>{
   assert.equal(config.server,undefined)
-  assert.equal(JSON.parse(read('harmony/AppScope/app.json5')).app.bundleName,config.appId)
+  assert.equal(JSON.parse(read('harmony/AppScope/app.json5')).app.bundleName,config.appId+'.next')
   for(const file of ['android/app/build.gradle','ios/App/App.xcodeproj/project.pbxproj'])
     assert.ok(read(file).includes(config.appId))
 })
@@ -17,6 +17,12 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
     for(const [,file] of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) assert.ok(read(dir+'/'+file))
     assert.ok(!readdirSync(dir,{recursive:true}).some(name=>/server|\.openai|\.env|\.map$/.test(name)))
     assert.ok(read(dir+'/app.js').includes('echo-offline'))
+    assert.ok(html.includes("connect-src 'none'"))
+    assert.ok(html.includes('class="phone-frame" hidden'))
+    assert.ok(!html.includes('<script type="module" src="./app.js"'))
+    for(const file of readdirSync(dir).filter(f=>f.endsWith('.js'))) {
+      assert.doesNotMatch(read(dir+'/'+file),/\(\?<[=!]/,'RegExp lookbehind requires a newer WebKit in '+file)
+    }
   })
 }
 
