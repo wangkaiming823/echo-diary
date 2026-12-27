@@ -38,7 +38,9 @@ SIGNAL = """window.addEventListener('echo-shot', async event => {
 
 def run(*command, timeout=70, optional=False):
     result = subprocess.run(command, text=True, capture_output=True, timeout=timeout)
-    if result.returncode and not optional:
+    if result.returncode:
+        if optional:
+            return ""  # Some simctl versions print diagnostics to stdout.
         detail = (result.stderr or result.stdout).strip().splitlines()
         raise RuntimeError(f"{command[0]} {command[1]} {command[2]} failed ({result.returncode}) " +
                            " ".join(detail[-3:])[:500])
@@ -122,6 +124,16 @@ def ready(marker, scene):
     raise TimeoutError("No READY signal from Capacitor within 65 seconds")
 
 
+def reset_app(udid, app_id):
+    # Report cleanup independently. A timeout in finally must neither discard
+    # a verified image nor hide the original failure, and uninstall must run.
+    for action in ("terminate", "uninstall"):
+        try:
+            sim(action, udid, app_id, optional=action == "terminate")
+        except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
+            warn("Simulator cleanup " + action, exc)
+
+
 def capture(udid, app, app_id, dest, scene, expected, deadline):
     def budget(seconds):
         remaining = deadline - time.monotonic()
@@ -131,6 +143,11 @@ def capture(udid, app, app_id, dest, scene, expected, deadline):
 
     with tempfile.TemporaryDirectory(prefix="echo-shot-") as temp:
         copy, marker = instrument(app, Path(temp), scene)
+        # Only new_device() supplies this UUID. Don't start a scene on top of
+        # an old installation if the preceding uninstall was interrupted.
+        previous = sim("get_app_container", udid, app_id, "data", optional=True, timeout=budget(30))
+        if previous.startswith("/"):
+            sim("uninstall", udid, app_id, timeout=budget(70))
         sim("install", udid, str(copy), timeout=budget(120))
         try:
             sim("launch", udid, app_id, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
@@ -158,10 +175,7 @@ def capture(udid, app, app_id, dest, scene, expected, deadline):
             return {"name": filename, "size": size, "pngColorType": data[25],
                     "sha256": hashlib.sha256(data).hexdigest()}
         finally:
-            # Only new_device() can supply this UUID. Reset the synthetic app
-            # between scenes so cached code or data cannot influence the next shot.
-            sim("terminate", udid, app_id, optional=True)
-            sim("uninstall", udid, app_id, optional=True)
+            reset_app(udid, app_id)
 
 
 def warn(context, error):
@@ -218,6 +232,8 @@ def capture_family(family, app, app_id, out, item, deadline=None):
     finally:
         try:
             sim("shutdown", udid, optional=True)
+        except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
+            warn("Simulator cleanup shutdown", exc)
         finally:
             sim("delete", udid)
 

@@ -25,6 +25,7 @@ print(max(apps)[1]/"Contents/Developer" if apps else "/Applications/Xcode.app/Co
     ./apple-build.sh simulator "$work/ios"
     tar -czf "$OUT/EchoDiary-simulator.tar.gz" -C "$work/ios/simulator" App.app
     if [[ -x ./apple-screens.sh ]]; then
+      python3 -B apple-screens.test.py
       ./apple-screens.sh "$work/ios/simulator/App.app" "$OUT"
     fi
     ;;

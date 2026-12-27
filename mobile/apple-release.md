@@ -29,6 +29,8 @@ OUT="$(mktemp -d "$HOME/Downloads/EchoDiary-iOS.XXXXXX")"
 
 ## 模拟器截图
 
+在 `mobile` 目录执行 `python3 -B apple-screens.test.py` 可以离线复现模拟器清理超时。测试确认已校验的截图只计一次，损坏的图片仍会报错。若日志有清理告警，检查下一场景是否恢复干净的安装环境。最终逐图核对系统横幅、弹窗和内容遮挡。
+
 在已安装 iOS 模拟器运行时的 Mac 上执行 `./apple-screens.sh "$OUT/simulator/App.app" "$OUT"`。脚本新建临时 iPhone 和 iPad，检查设备标识及随机名称，逐个场景向临时应用副本注入虚构日记，重签、冷启动，收到页面就绪信号后抓取整屏 PNG。每种设备完成后仅清理本次新建的模拟器。原始构建和已有模拟器保持不变。
 
 检查 `$OUT/apple-screens.json` 中两端的 `complete` 和 `errors`，再人工查看 `iphone` 和 `ipad` 下的 5 张图片。某个场景失败时，脚本会保留已成功的图片和原因，构建仍可单独下载。若需重新截图，请使用新的输出目录。
