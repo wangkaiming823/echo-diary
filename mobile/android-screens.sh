@@ -104,7 +104,7 @@ fi
 avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager"
 [[ -x "$avdmanager" ]] || skip 'No AVD manager.'
 printf 'no\n' | timeout 30s env ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" \
-  "$avdmanager" create avd --name "$avd" --package "$image" --device pixel_6 > "$work/avd.log" 2>&1 ||
+  "$avdmanager" create avd --name "$avd" --package "$image" --device 'Nexus 5' > "$work/avd.log" 2>&1 ||
   { tail -5 "$work/avd.log"; skip 'Could not create a disposable virtual device.'; }
 config="$ANDROID_AVD_HOME/$avd.avd/config.ini"
 [[ -s "$config" ]] || skip 'Missing temporary AVD configuration.'
@@ -112,7 +112,7 @@ sed -i -E '/^hw\.(lcd\.(width|height|density)|keyboard|camera\.(back|front)|ramS
 cat >> "$config" <<'AVD'
 hw.lcd.width=450
 hw.lcd.height=800
-hw.lcd.density=200
+hw.lcd.density=170
 hw.keyboard=yes
 hw.camera.back=none
 hw.camera.front=none
@@ -188,7 +188,40 @@ assert source.count('</body>')==1 and 'scene.js' not in source
 p.with_name('scene-start.js').write_text('''
 window.__ECHO_SCENE=Number(localStorage.getItem('echo-emulator-next') || 1)
 window.addEventListener('echo-shot',({ detail })=>{
-  if (detail.status==='READY') localStorage.setItem('echo-emulator-next',String(detail.scene+1))
+  if (detail.status!=='READY') return
+  localStorage.setItem('echo-emulator-next',String(detail.scene+1))
+  const n=detail.scene
+  const find=s=>document.querySelector(s)
+  function validate() {
+    const tab=find('[data-tab][aria-current="page"]')?.dataset.tab
+    const mode=find('[data-mode][aria-pressed="true"]')?.dataset.mode
+    const expected=['','#moodStrip','.book-entry .book-copy','.rf-grid','.rf-pool','dialog[open] .life-sheet'][n]
+    const el=find(expected), bounds=el?.getBoundingClientRect()
+    if (document.hidden || !bounds?.height || bounds.top>=innerHeight ||
+        bounds.bottom<=0 || find('#mobilePrivacy[open]')) return false
+    if (n===1) return tab==='today' && !find('dialog[open]') &&
+      el.querySelectorAll('button').length>=6 && bounds.bottom<=find('.dock').getBoundingClientRect().top
+    if (n===5) return tab==='today' && el.textContent.includes('第一次上台唱歌') &&
+      el.textContent.includes('第一排的笑脸')
+    if (tab!=='echo' || find('dialog[open]')) return false
+    if (n===2) return mode==='feed' && el.textContent.includes('第一排的笑脸')
+    if (n===3) return mode==='calendar' && !!find('.rf-grid [data-day="2026-05-31"] .rf-day-count') &&
+      bounds.bottom<=find('.dock').getBoundingClientRect().top
+    return mode==='capsules' && el.querySelectorAll('.rf-capsule[data-state=sealed]').length===10
+  }
+  // A WebView can signal READY several frames before its surface actually
+  // reaches the Android compositor. Revalidate after startup and any resumes.
+  let stable=0, last=''
+  function inspect() {
+    const ok=validate()
+    stable=ok?stable+1:0
+    const status=stable>=3?'VISIBLE':ok?'SETTLING':'CHANGED'
+    if (last!==status) {
+      console.log('ECHO_FRAME '+n+' '+status+' '+innerWidth+'x'+innerHeight)
+      last=status
+    }
+  }
+  setTimeout(()=>{inspect();setInterval(inspect,500)},5500)
 })
 ''')
 p.write_text(source.replace('</body>', '<script src="./scene-start.js"></script><script src="./scene.js"></script></body>'))
@@ -215,7 +248,7 @@ until [[ $(device shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do
 done
 owned || skip 'Temporary device disappeared.'
 device shell wm size 450x800
-device shell wm density 200
+device shell wm density 170
 device shell input keyevent KEYCODE_WAKEUP
 device shell wm dismiss-keyguard
 for anim in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -225,9 +258,56 @@ device install -t "$testapk"
 node --input-type=module -e "import {scenes} from './store-shots/gallery.mjs';for(const [name] of scenes)console.log(name)" >"$work/names"
 mapfile -t names <"$work/names"
 [[ ${#names[@]} == 5 ]] || skip 'Expected five scenes.'
+# Reject a stale home surface even when the WebView has already switched tabs.
+# Read the original pixels with the runner JDK. Never transform or re-encode.
+cat > "$work/Frame.java" <<'JAVA'
+import java.io.File;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+class Frame {
+  static BufferedImage load(String path) throws Exception {
+    BufferedImage frame=ImageIO.read(new File(path));
+    if(frame==null || frame.getWidth()!=450 || frame.getHeight()!=800)
+      throw new Exception("Unexpected capture size");
+    return frame;
+  }
+  public static void main(String[] args) throws Exception {
+    var frame=load(args[0]);
+    if(args.length==1) return;
+    var home=load(args[1]);
+    long diff=0;
+    for(int y=96;y<320;y++) for(int x=25;x<425;x++) {
+      int p=frame.getRGB(x,y),q=home.getRGB(x,y);
+      for(int bit=0;bit<=16;bit+=8) diff+=Math.abs((p>>bit&255)-(q>>bit&255));
+    }
+    double score=diff/(400.0*224*3);
+    System.out.printf("Header difference from home %.2f%n",score);
+    if(score<8) System.exit(1);
+  }
+}
+JAVA
+javac "$work/Frame.java"
+foreground() {
+  owned &&
+    [[ $(device shell pidof -s "$package" | tr -d '\r') == "$process" ]] &&
+    device shell dumpsys window >"$work/windows" &&
+    grep -Eq 'mCurrentFocus.*com\.wangkaiming\.echodiary\.storetest/' "$work/windows" &&
+    device shell dumpsys activity activities >"$work/activities" &&
+    grep -Eiq 'resumedactivity.*com\.wangkaiming\.echodiary\.storetest/.*MainActivity' "$work/activities"
+}
+visible() {
+  device logcat -d --pid="$process" -s 'Capacitor/Console:I' >"$work/console" &&
+    [[ $(grep -oE "ECHO_FRAME $n [A-Z]+" "$work/console" | tail -1) == "ECHO_FRAME $n VISIBLE" ]]
+}
 for n in 1 2 3 4 5; do
   owned || skip 'Temporary device disappeared.'
-  device shell am start -W -S -n "$package/com.wangkaiming.echodiary.MainActivity" >"$work/start.log"
+  device shell am force-stop "$package"
+  for attempt in 1 2 3 4 5; do
+    [[ -z $(device shell pidof -s "$package") ]] && break
+    sleep 1
+  done
+  [[ -z $(device shell pidof -s "$package") ]] || skip 'Previous process still running.'
+  device shell am start -W -n "$package/com.wangkaiming.echodiary.MainActivity" >"$work/start.log"
   process=$(device shell pidof -s "$package" | tr -d '\r')
   [[ "$process" =~ ^[0-9]+$ ]] || skip 'App did not launch.'
   start=$SECONDS
@@ -241,14 +321,24 @@ for n in 1 2 3 4 5; do
     fi
     sleep 1
   done
-  sleep 1
-  owned || skip 'Temporary device disappeared.'
-  device shell dumpsys window >"$work/windows"
-  grep -E 'mCurrentFocus.*com\.wangkaiming\.echodiary\.storetest/' "$work/windows" >/dev/null ||
-    skip "Test app not in foreground for scene $n."
+  sleep 7
   filename=${names[n-1]}
   [[ "$filename" =~ ^0[1-5]-[a-z]+\.png$ ]] || skip 'Malformed scene filename.'
-  device exec-out screencap -p >"$work/pics/$filename"
+  checks=()
+  if (( n>1 )); then checks+=("$work/pics/${names[0]}"); fi
+  for attempt in 1 2 3; do
+    foreground || skip "Test app not in foreground for scene $n."
+    if visible && device exec-out screencap -p >"$work/candidate.png" &&
+        java -Djava.awt.headless=true -cp "$work" Frame "$work/candidate.png" "${checks[@]}" &&
+        foreground && visible; then
+      mv "$work/candidate.png" "$work/pics/$filename"
+      break
+    fi
+    grep -oE 'ECHO_FRAME [1-5] [A-Z]+ [0-9]+x[0-9]+' "$work/console" | tail -4 || true
+    echo "Scene $n not stable on attempt $attempt."
+    sleep 3
+  done
+  [[ -s "$work/pics/$filename" ]] || skip "No verified frame for scene $n."
   echo "Captured $filename"
 done
 python3 - "$work/pics" <<'PY'

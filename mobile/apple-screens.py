@@ -108,7 +108,7 @@ def instrument(app, folder, scene):
 
 
 def ready(marker, scene):
-    deadline = time.monotonic() + 35
+    deadline = time.monotonic() + 65
     while time.monotonic() < deadline:
         try:
             reply = json.loads(marker.read_text())
@@ -118,7 +118,7 @@ def ready(marker, scene):
         if reply.get("scene") != scene or reply.get("status") != "READY":
             raise RuntimeError("Scene did not render. " + str(reply.get("message", ""))[:250])
         return
-    raise TimeoutError("No READY signal from Capacitor within 35 seconds")
+    raise TimeoutError("No READY signal from Capacitor within 65 seconds")
 
 
 def capture(udid, app, app_id, dest, scene, expected):
@@ -133,7 +133,9 @@ def capture(udid, app, app_id, dest, scene, expected):
             time.sleep(0.7)
             png = Path(temp) / "screen.png"
             sim("io", udid, "screenshot", "--type=png", str(png))
-            data = png.read_bytes()
+            rgb = Path(temp) / "opaque-rgb.png"
+            run("node", str(ROOT / "apple-screens.mjs"), dest.name, str(png), str(rgb))
+            data = rgb.read_bytes()
             if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 10000:
                 raise RuntimeError("Empty or invalid screenshot")
             size = struct.unpack(">II", data[16:24])
@@ -165,7 +167,18 @@ def capture_family(family, app, app_id, out, item):
     item.update(model=model, runtime=runtime)
     print("New test simulator", model, runtime, flush=True)
     try:
-        sim("bootstatus", udid, "-b", timeout=210)
+        # A newly created device can spend several minutes on the first iOS
+        # data migration on hosted runners. Waiting for all system services is
+        # optional once it is booted; the app must still signal READY itself.
+        started = time.monotonic()
+        try:
+            sim("bootstatus", udid, "-b", timeout=540)
+        except subprocess.TimeoutExpired:
+            owned = list_devices()["devices"].get(runtime, [])
+            if not any(d["udid"] == udid and d.get("state") == "Booted" for d in owned):
+                raise
+            print("System setup is slow, checking app readiness directly", flush=True)
+        print("Booted", model, "in", round(time.monotonic() - started), "seconds", flush=True)
         sim("ui", udid, "appearance", "light", optional=True)
         sim("status_bar", udid, "override", "--time", "17:48", "--batteryLevel", "100",
             "--batteryState", "charged", "--wifiBars", "3", optional=True)
