@@ -1,6 +1,6 @@
 # 回声日记 · 安装版
 
-首发面向中国大陆的个人免费版。iOS 与华为 Android 暂用 `com.wangkaiming.echodiary`，HarmonyOS 另用 `com.wangkaiming.echodiary.next`。两家商店尚需实名、登记及发布签名。正式版按本机模式运行，不接入网页端的转写、模型或参与统计。现有商业化方案仅供历史查阅。
+首发面向中国大陆的个人免费版。华为 Android 已登记 `com.wangkaiming.echodiary`，HarmonyOS 已登记 `com.wangkaiming.echodiary.next`。iOS 拟用 `com.wangkaiming.echodiary`，待在 Apple 开发者后台核实。正式版按本机模式运行，不接入网页端的转写、模型或参与统计。现有商业化方案仅供历史查阅。
 
 [上架清单与演示路线](STORE.md) · [商店文案](listing.zh-Hans.json) · [隐私核对](PRIVACY-DRAFT.md) · [iOS](apple-release.md) · [华为 Android](android-store.md) · [原生鸿蒙](harmony-release.md) · [截图](store-shots/README.md)
 
