@@ -134,3 +134,28 @@ dialog.voice-sheet {
   .dock button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; }
   .dock b svg { margin-bottom: 0; }
 }
+/* Keep an actionable, offline message if the WebView can't run the bootstrap.
+   During a successful startup the privacy gate hides it before it appears. */
+#mobileStartupFallback {
+  position: fixed;
+  z-index: 100;
+  top: 18%; left: 8%; right: 8%;
+  max-width: 420px; margin: auto; padding: 22px;
+  border-radius: 20px; color: #27392f; background: #fffefa;
+  font-size: 16px; line-height: 1.6;
+  animation: startupDelay 1.5s step-end;
+}
+#mobileStartupFallback[hidden] { display: none; }
+#mobileStartupFallback h2 { font-size: 20px; }
+#mobileStartupFallback a { color: #365b48; text-decoration: underline; }
+@keyframes startupDelay { from { visibility: hidden; } to { visibility: visible; } }
+@supports not (width: min(1px, 2px)) {
+  :root {
+    --inset-top: 0px; --inset-bottom: 0px;
+    --inset-left: 0px; --inset-right: 0px;
+    --reading-edge: 16px;
+  }
+  #mobilePrivacy, #eraseLocal { width: 90vw; max-width: 440px; padding: 18px; }
+  #mobilePrivacy[open] > * + * { margin-top: 8px; }
+  .phone-frame main { padding: 16px; }
+}

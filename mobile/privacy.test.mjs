@@ -9,8 +9,9 @@ const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png
 const origin='https://diary.invalid/'
 const key='echo-mobile-privacy'
 
-for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
-  test(dir+' gates all diary reads, remembers consent, supports withdrawal and erasure',async t=>{
+for(const [dir,legacy] of [['www',false],['harmony/entry/src/main/resources/rawfile',false],['www',true]]){
+  const label=legacy ? 'www with older Android WebView APIs' : dir
+  test(label+' gates all diary reads, remembers consent, supports withdrawal and erasure',async t=>{
     const browser = await chromium.launch(process.env.CHROME_BIN ?
       {executablePath:process.env.CHROME_BIN} : {channel:'chrome'})
     t.after(()=>browser.close())
@@ -35,6 +36,24 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
         if(method==='permission')throw Error('Unexpected permission request')
         queueMicrotask(()=>window.echoResult(id,true))
       }}
+    })
+    if (legacy) await page.addInitScript(()=>{
+      // Remove the APIs on each navigation, before even the privacy gate loads.
+      // An emulated user agent alone still exposes the current browser's APIs.
+      delete window.globalThis
+      delete window.queueMicrotask
+      delete Element.prototype.replaceChildren
+      delete DocumentFragment.prototype.replaceChildren
+      delete Blob.prototype.text
+      delete Array.prototype.at
+      delete String.prototype.at
+      delete String.prototype.replaceAll
+      delete String.prototype.matchAll
+      delete Object.hasOwn
+      delete Object.fromEntries
+      delete Promise.allSettled
+      delete Crypto.prototype.randomUUID
+      delete Intl.Segmenter
     })
     const click=selector=>page.locator(selector).click()
     const gate=page.locator('#mobilePrivacy[open]')
@@ -61,8 +80,15 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
       await page.locator('.moment-letter').waitFor()
       await click('#close')
     }
+    const fallback=page.locator('#mobileStartupFallback')
     await page.goto(origin+'index.html')
     await gate.waitFor()
+    if (legacy) {
+      assert.equal(await fallback.evaluate(el=>el.hidden),true)
+      const id=await page.evaluate(()=>crypto.randomUUID())
+      assert.match(id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+      assert.equal(await page.evaluate(()=>new Blob(['日记 ☁️']).text()),'日记 ☁️')
+    }
     await action('阅读隐私政策')
     assert.match(await gate.innerText(),/查阅、修改、导出和删除/)
     await action('返回')
@@ -79,6 +105,7 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
     assert.equal(await count(),1)
     await page.reload()
     await ready()
+    if (legacy) assert.equal(await fallback.evaluate(el=>el.hidden),true)
     assert.equal(await gate.count(),0)
     await profile()
     await action('开源许可')
@@ -123,6 +150,28 @@ for(const dir of ['www','harmony/entry/src/main/resources/rawfile']){
     await page.locator('[data-privacy-start]').waitFor()
     assert.equal(await count(),0)
     assert.equal(await consent(),null)
+    if (legacy) {
+      // Simulate a missing first-run script. No diary code may load as a
+      // side effect of reporting this failure, even after the delay expires.
+      requests.length=0
+      await page.route(origin+'privacy.js',route=>route.abort('failed'),{times:1})
+      await page.goto(origin+'index.html')
+      await fallback.waitFor()
+      await page.waitForFunction(()=>{
+        const node=document.getElementById('mobileStartupFallback')
+        return node && Number(getComputedStyle(node).opacity)>0 && node.innerText.trim().length>0
+      })
+      assert.equal(await gate.count(),0)
+      assert.equal(await page.locator('.phone-frame').isVisible(),false)
+      assert.equal(await consent(),null)
+      assert.equal(await count(),0)
+      assert.ok(!requests.some(url=>/\/(app|bridge|device)\.js$/.test(url)))
+      await fallback.getByRole('link',{name:'重新打开'}).click()
+      await gate.waitFor()
+      assert.equal(await fallback.evaluate(el=>el.hidden),true)
+      assert.equal(await consent(),null)
+      assert.ok(!requests.some(url=>/\/(app|bridge|device)\.js$/.test(url)))
+    }
     assert.deepEqual(errors,[])
   })
 }
