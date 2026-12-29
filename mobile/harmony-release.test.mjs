@@ -65,7 +65,10 @@ function bridge() {
     access:async path=>store.has(path),
     mkdir:async path=>store.set(path,null),
     listFile:async dir=>Array.from(store.keys()).filter(p=>p.startsWith(dir+'/')).map(p=>p.slice(dir.length+1)),
-    unlink:async path=>store.delete(path),
+    unlink:async path=>{
+      if(state.failUnlink) throw new Error('Cannot remove an image')
+      store.delete(path)
+    },
     open:async path=>{store.set(path,Buffer.alloc(0));return {fd:path}},
     write:async (path,chunk)=>{
       const part=Buffer.from(chunk).subarray(0,state.writeLimit)
@@ -86,7 +89,15 @@ function bridge() {
     picker:{DocumentSaveOptions:class {},DocumentViewPicker:class { async save(){return state.destination} }},
     fileUri:{getUriFromPath:path=>'file://'+path},utd:{UniformDataType:{PNG:'general.png'}},
     systemShare:{SharedData:class {constructor(record){this.uri=record.uri}},
-      ShareController:class {constructor(card){this.card=card}async show(){shared.push(this.card.uri)}}}
+      ShareController:class {
+        constructor(card){this.card=card}
+        async show(context, options) {
+          assert.equal(context.cacheDir, cache)
+          assert.ok(options && typeof options === 'object', 'ArkTS ShareController requires options')
+          if (state.failShare) throw new Error('Share panel unavailable')
+          shared.push(this.card.uri)
+        }
+      }}
   }
   const source=read(main+'ets/DiaryBridge.ets').replace(/^import .+$/gm,'').replace('export class','class')
   const instance=runInNewContext(stripTypeScriptTypes(source)+'\nnew DiaryBridge(context, controller)',adapter)
@@ -142,4 +153,23 @@ test('Two shares have distinct URIs. Cleanup expires old generated images and le
   assert.equal(store.has(recent),true)
   assert.equal(await invoke('clearExports'),true)
   assert.deepEqual([...store.keys()],[dir,other])
+})
+
+test('A failed HarmonyOS share cleans the image and a cleanup error does not block later exports',async()=>{
+  const {invoke,state,store,shared}=bridge()
+  const png=Buffer.from('89504e470d0a1a0a','hex').toString('base64')
+  const images=()=>[...store.keys()].filter(p=>p.endsWith('.png'))
+  state.failShare=true
+  assert.equal(await invoke('share',png),false)
+  assert.equal(images().length,0)
+  state.failUnlink=true
+  assert.equal(await invoke('share',png),false)
+  assert.equal(images().length,1)
+  assert.equal(await invoke('clearExports'),false)
+  state.failUnlink=false
+  state.failShare=false
+  assert.equal(await invoke('clearExports'),true)
+  assert.equal(images().length,0)
+  assert.equal(await invoke('share',png),true)
+  assert.equal(shared.length,1)
 })

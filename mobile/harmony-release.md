@@ -1,11 +1,11 @@
 # 回声日记 · 原生鸿蒙上架准备
 
-当前交付的是 DevEco 源码工程。ZIP 不能直接安装或提交审核。构建、真机验收、发布签名和应用市场审核分别需要对应的实际结果。
+本仓库提供 DevEco 源码和离线构建检查。使用华为 Command Line Tools 6.1.1.460 验证过 API 24 的 Release 编译。发布密钥和签名文件只在发行人本机保存。源码 ZIP 不能直接安装或提交审核。
 
 | 项目 | 当前工程 |
 | --- | --- |
 | 发行目标 | HarmonyOS 手机，Stage 模型，ArkTS 与 ArkWeb 本地资源 |
-| 拟用包名 | `com.wangkaiming.echodiary.next`，登记前要在开发者中心确认可用性 |
+| 已登记包名 | `com.wangkaiming.echodiary.next`，更新沿用同一应用 |
 | 版本 | 1.0.0，versionCode 1 |
 | 开发基线 | DevEco Studio 6.1.1 Release，目标 API 24，兼容 API 12 起 |
 | 权限 | 仅在录音时申请麦克风，文件通过系统选择器授权 |
@@ -34,6 +34,12 @@ node harmony-release.mjs build "$HOME/Downloads/EchoDiary-HarmonyOS-unsigned.app
    - 使用 26.0.0 及以上的正式版工具时，选 Build → Build Hap(s)/APP(s) → Build APP(s)。从 Build → Upload Product 登录并关联目标应用。可先选 Testing Only 内测，再在正式发布时选 AppGallery Connect。按主体选择自动管理的云证书或手动签名，上传前复核目标应用。
    - 使用 6.1.1 等 26.0.0 以下工具时，选 Build → Generate Key and CSR，在仓库外生成并备份私钥库和证书请求。向开发者中心提交 CSR，[申请发布证书](https://developer.huawei.com/consumer/cn/doc/app/agc-help-add-releasecert-0000001946273961/)和匹配该包名的发布 Profile。在本地独立工程的 Signing Configs 配置 .p12、.cer 和 .p7b，使用 Build APP(s) 生成发布签名包。
 3. 发布身份、密钥库与口令由发行人保存，不要提交进 Git 或通过聊天转发。更新版本须保持签名身份及包名，递增 versionCode。完成隐私政策、联系人、真实截图、备案和区域资质等控制台要求后提交审核。
+
+### 校验本地签名的 App Pack
+
+使用同一发布证书和 Profile 对最终 .app 签名。在空目录用 SDK 的 `hap-sign-tool.jar verify-app` 导出证书链和 Profile，核对发布证书的指纹、包名、应用 ID 和有效期。检查 `pack.info` 与 HAP 中的 `module.json`，确认版本、手机设备、release 构建类型和实际权限。只在发行人本机处理签名材料，避免在命令行或构建日志中暴露口令。
+
+[华为签名说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/appgallery-kit-faq-0005/)说明市场验证外层 .app 签名后会重新签署 HAP。真机调试另走调试签名或市场内部测试，不能在手机上直接打开 .app。
 
 ## 真机验收
 

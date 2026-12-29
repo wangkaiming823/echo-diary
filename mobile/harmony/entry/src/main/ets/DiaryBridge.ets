@@ -52,41 +52,54 @@ export class DiaryBridge {
   }
 
   private result(id: number, ok: boolean): void {
-    this.controller.runJavaScript('window.echoResult(' + id + ',' + ok + ')').catch(() => {})
+    // The ArkWeb view can disappear while a system picker is open.
+    try {
+      this.controller.runJavaScript('window.echoResult(' + id + ',' + ok + ')').catch(() => {})
+    } catch {
+      return
+    }
   }
 
   private async clean(all: boolean): Promise<void> {
     // The earlier build used a single cache file. Leave other app caches,
     // private records and user-selected backup destinations alone.
-    const old = this.context.cacheDir + '/mood.png'
-    if (await fs.access(old)) await fs.unlink(old)
-    if (!await fs.access(this.directory)) return
-    const names = await fs.listFile(this.directory)
-    const cutoff = Date.now() - CACHE_TTL_MS
-    for (const name of names) {
-      if (!/^echo-[0-9]{13}-[0-9]+\.png$/.test(name)) continue
-      if (all || Number(name.split('-')[1]) <= cutoff) {
-        await fs.unlink(this.directory + '/' + name)
+    try {
+      const old = this.context.cacheDir + '/mood.png'
+      if (await fs.access(old)) await fs.unlink(old)
+      if (!await fs.access(this.directory)) return
+      const names = await fs.listFile(this.directory)
+      const cutoff = Date.now() - CACHE_TTL_MS
+      for (const name of names) {
+        if (!/^echo-[0-9]{13}-[0-9]+\.png$/.test(name)) continue
+        if (all || Number(name.split('-')[1]) <= cutoff) {
+          await fs.unlink(this.directory + '/' + name)
+        }
       }
+    } catch {
+      throw new Error('Cannot clear exported images')
     }
   }
 
   private async writeFile(path: string, data: string): Promise<void> {
-    const file = await fs.open(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
     try {
-      const decoder = new util.Base64Helper()
-      for (let start = 0; start < data.length; start += BLOCK_CHARS) {
-        const bytes = await decoder.decode(data.slice(start, start + BLOCK_CHARS))
-        let offset = 0
-        while (offset < bytes.byteLength) {
-          const chunk = bytes.slice(offset).buffer
-          const count = await fs.write(file.fd, chunk)
-          if (count <= 0 || count > chunk.byteLength) throw new Error('Incomplete file write')
-          offset += count
+      const file = await fs.open(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
+      try {
+        const decoder = new util.Base64Helper()
+        for (let start = 0; start < data.length; start += BLOCK_CHARS) {
+          const bytes = await decoder.decode(data.slice(start, start + BLOCK_CHARS))
+          let offset = 0
+          while (offset < bytes.byteLength) {
+            const chunk = bytes.slice(offset).buffer
+            const count = await fs.write(file.fd, chunk)
+            if (count <= 0 || count > chunk.byteLength) throw new Error('Incomplete file write')
+            offset += count
+          }
         }
+      } finally {
+        await fs.close(file)
       }
-    } finally {
-      await fs.close(file)
+    } catch {
+      throw new Error('Cannot save file')
     }
   }
 
@@ -105,19 +118,25 @@ export class DiaryBridge {
     // Only PNGs created by the app are shared via a private temporary URI.
     if (!data.startsWith('iVBORw0KGgo')) return false
     await this.clean(false)
-    if (!await fs.access(this.directory)) await fs.mkdir(this.directory)
     const path = this.directory + '/echo-' + Date.now() + '-' + id + '.png'
     try {
+      if (!await fs.access(this.directory)) await fs.mkdir(this.directory)
       await this.writeFile(path, data)
       const card = new systemShare.SharedData({
         utd: utd.UniformDataType.PNG,
         uri: fileUri.getUriFromPath(path),
         title: '回声日记'
       })
-      await new systemShare.ShareController(card).show(this.context)
+      await new systemShare.ShareController(card).show(this.context, {})
       return true
     } catch {
-      if (await fs.access(path)) await fs.unlink(path)
+      // Report the failed share even if cleanup also fails. A later cleanup
+      // will retry only files owned by this bridge.
+      try {
+        if (await fs.access(path)) await fs.unlink(path)
+      } catch {
+        return false
+      }
       return false
     }
   }

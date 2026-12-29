@@ -2,7 +2,7 @@
   "name": "echo-diary-mobile",
   "version": "1.0.0",
   "scripts": {
-    "test": "npm run stage && node --test test.mjs",
+    "test": "npm run stage && node --test test.mjs erase.test.mjs harmony-release.test.mjs",
     "stage": "node stage.mjs",
     "sync": "npm run stage && cap sync"
   },
