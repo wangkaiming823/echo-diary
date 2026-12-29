@@ -5,6 +5,8 @@
   const boot = document.currentScript.dataset
   const dialog = document.querySelector('#mobilePrivacy')
   const frame = document.querySelector('.phone-frame')
+  const fallback = document.getElementById('mobileStartupFallback')
+  function hideFallback() { if (fallback) fallback.hidden = true }
   const key = 'echo-mobile-privacy'
   let started = false
   let busy = false
@@ -28,6 +30,7 @@
     heading.tabIndex = -1
     dialog.replaceChildren(heading,...children)
     if (!dialog.open) dialog.showModal()
+    hideFallback()
     heading.focus({preventScroll:true})
     dialog.scrollTop = 0
   }
@@ -107,6 +110,7 @@
       await script(boot.bridgeSrc)
       frame.hidden = false
       await script(boot.appSrc,boot.module === 'yes')
+      hideFallback()
       started = true
       close()
     } catch {

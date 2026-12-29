@@ -17,12 +17,25 @@ for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
   mkdirSync(out+'/vendor',{recursive:true})
   for(const file of files) cpSync('../dist/'+file,out+'/'+file)
   const native = out === 'www'
-  if(native) buildSync({entryPoints:['bridge.js'],outfile:out+'/bridge.js',bundle:true})
+  if (native) {
+    // Keep ES modules separate for the native store screenshot harness.
+    const target = ['chrome70','safari15.4']
+    buildSync({entryPoints:files.filter(f=>f.endsWith('.js')).map(f=>'../dist/'+f),
+      outbase:'../dist',outdir:out,target})
+    buildSync({entryPoints:['bridge.js','privacy.js','erase.js','webview-compat.js'],
+      outdir:out,bundle:true,target})
+  }
   if (!native) {
     buildSync({entryPoints:['../dist/app.js'],outfile:out+'/app.js',bundle:true})
     cpSync('device.js',out+'/device.js')
   }
-  for(const file of ['privacy.js','erase.js','native-layout.css','privacy.css']) cpSync(file,out+'/'+file)
+  for(const file of (native ? ['native-layout.css','privacy.css'] : ['privacy.js','erase.js','native-layout.css','privacy.css'])) cpSync(file,out+'/'+file)
+  const fallback = native ? `<section id="mobileStartupFallback" role="status">
+      <h2>回声日记暂时无法打开</h2>
+      <p>请尝试重新打开。如仍无法进入，请更新系统 WebView 或系统软件。请勿卸载应用或清除数据，以免丢失本机日记。</p>
+      <a href="./index.html">重新打开</a>
+    </section>
+    <script src="./webview-compat.js"></script>` : ''
   const bridge=native?'bridge':'device'
   const assets=native?"'self' capacitor:":"'self' resource:"
   const csp = `default-src 'none'; script-src ${assets}; style-src ${assets} 'unsafe-inline'; img-src ${assets} data: blob:; media-src ${assets} data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`
@@ -38,6 +51,7 @@ for (const out of ['www','harmony/entry/src/main/resources/rawfile']) {
     <template id="policyTemplate">${policy}</template>
     <template id="helpTemplate">${article('support','help')}</template>
     <template id="licenseTemplate">${licenses(native)}</template>
+    ${fallback}
     <script src="./erase.js"></script>
     <script src="./privacy.js" data-version="${policyVersion}" data-bridge-src="./${bridge}.js" data-app-src="./app.js" data-module="${native?'yes':'no'}"></script>`)
   if (!html.includes('policyTemplate') || html.includes('<script type="module"')) throw Error('Unexpected app boot script')
@@ -53,6 +67,7 @@ function article(page,id) {
 }
 function licenses(capacitor) {
   const notices = [['Lucide','../dist/vendor/lucide-LICENSE.txt'],['QRCode','../dist/vendor/qrcode-LICENSE.txt']]
+  if(capacitor) notices.push(['core-js','node_modules/core-js/LICENSE'])
   if(capacitor) for (const plugin of ['core','android','ios','filesystem','local-notifications','share','synapse'])
     notices.push(['@capacitor/'+plugin,'node_modules/@capacitor/'+plugin+'/LICENSE'+(plugin==='synapse'?'.md':'')])
   return '<article><h1>开源许可</h1>'+notices.map(([name,path])=>{
