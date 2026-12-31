@@ -1,6 +1,12 @@
 name: Unsigned mobile builds
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Unsigned builds to run'
+        type: choice
+        default: both
+        options: [both, ios-intel, ios, android]
   push:
     branches: [codex/store-launch-v1]
     paths: ['mobile/**', 'dist/**', '.github/workflows/native-check.yml']
@@ -11,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-24.04]
+        # Use a fixed allowlist, including a fallback for macOS ARM capacity.
+        os: ${{ fromJSON(inputs.target == 'ios-intel' && '["macos-26-intel"]' || inputs.target == 'ios' && '["macos-26"]' || inputs.target == 'android' && '["ubuntu-24.04"]' || '["macos-26","ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -29,3 +36,4 @@ jobs:
           path: mobile/build/store/
           retention-days: 3
           if-no-files-found: error
+
