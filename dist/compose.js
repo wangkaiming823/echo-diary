@@ -1,4 +1,5 @@
 import {faces} from './journal.js'
+import {mediaType} from './storage.js'
 import {mountBuddy} from './buddy.js'
 const MOODS = ['平静', '开心', '期待', '难过', '紧张', '疲惫']
 const MOOD_GROUPS = [
@@ -822,18 +823,23 @@ export function mountComposer(root, options) {
     const files = Array.from(upload.files || [])
     upload.value = ''
     if (concealed || busy || capturing || !files.length) return
-    clearDenied()
-    attachments = [
-      ...attachments,
-      ...files.map((f) => ({
-        blob: f,
-        type: f.type || 'application/octet-stream',
-        name: f.name,
-      })),
-    ]
-    touch()
-    updateMedia()
-    update()
+    const accepted = []
+    for (const file of files) {
+      const type = mediaType(file.type, file.name)
+      if (type && file.size > 0) {
+        const blob = type === file.type ? file : file.slice(0, file.size, type)
+        accepted.push({blob, type, name:file.name})
+      }
+    }
+    if (accepted.length) {
+      clearDenied()
+      attachments.push(...accepted)
+      touch()
+      updateMedia()
+      update()
+    }
+    const skipped = files.length - accepted.length
+    if (skipped) status.textContent = '已跳过 '+skipped+' 个文件，请选择非空的图片、音频或视频。'
   }
   delay.onchange = () => {
     duration = delay.value

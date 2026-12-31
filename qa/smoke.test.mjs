@@ -1122,3 +1122,34 @@ test('flower selection spans pages, caps at nine and drops rows forgotten in a s
   await page.getByText('小云朵的花铺',{exact:true}).waitFor()
   assert.doesNotMatch(await $('body').innerText(),/速写/)
 })
+
+test('picker skips documents and empty files while older local backups round trip safely', async t => {
+  const {page,click,close,backup,download} = await fixture(t)
+  const bytes = await readFile(new URL('icon-192.png', site))
+  await page.locator('#oneLine textarea').fill('窗边的一朵云')
+  await page.locator('#oneLine .attachment-input').setInputFiles([
+    {name:'云朵.PNG',mimeType:'application/octet-stream',buffer:bytes},
+    {name:'文档.txt',mimeType:'text/plain',buffer:Buffer.from('not a picture')},
+    {name:'空的.png',mimeType:'image/png',buffer:Buffer.alloc(0)},
+  ])
+  await page.getByText(/已跳过 2 个文件/).waitFor()
+  assert.equal(await page.locator('#oneLine .attachment-preview img').count(),1)
+  await click('#oneLine .compose-save')
+  await page.locator('.moment-letter').waitFor()
+  await close()
+  await backup()
+  const data = JSON.parse(await download())
+  assert.equal(data.records.length,1)
+  assert.deepEqual(data.records[0].media,[{name:'云朵.PNG',type:'image/png',data:bytes.toString('base64')}])
+  const roundtrip = await page.evaluate(async data=>{
+    const {DiaryStore} = await import('./storage.js')
+    const store = new DiaryStore('旧版迁移测试',false)
+    const media = data.records[0].media
+    media[0].type = 'application/octet-stream'
+    media.push({type:'application/octet-stream',name:'旧附件',data:'YWJj'})
+    await store.restore(data)
+    const saved = await store.backup()
+    return saved.records[0].media
+  },data)
+  assert.deepEqual(roundtrip,[...data.records[0].media,{type:'application/octet-stream',name:'旧附件',data:'YWJj'}])
+})

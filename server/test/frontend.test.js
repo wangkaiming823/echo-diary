@@ -99,3 +99,12 @@ test('frontend store writes, edits, exports and deletes against the same-origin 
     ['future'],
   )
 })
+
+test('system picker media types retain recordings and handle missing information conservatively', async () => {
+  const {mediaType} = await import('../../dist/storage.js')
+  assert.equal(mediaType('audio/webm;codecs=opus', '我的录音'), 'audio/webm;codecs=opus')
+  assert.equal(mediaType('', '照片.JPG'), 'image/jpeg')
+  assert.equal(mediaType('application/octet-stream', '下载.m4a'), 'audio/mp4')
+  for (const [type,name] of [['text/html','假.jpg'],['','photo.jpg.exe'],['','png'],['','bad.constructor'],['image/','photo'],['image/png\ntext/html','f.png']])
+    assert.equal(mediaType(type,name), '')
+})

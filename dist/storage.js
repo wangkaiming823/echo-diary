@@ -53,6 +53,30 @@ async function transaction(mode, run) {
     tx.onabort = tx.onerror = () => reject(tx.error || Error('本机存储失败'))
   })
 }
+// Some system pickers omit the MIME type. Only infer a common media format
+// for a missing/generic value. Never reinterpret an explicit non-media type.
+const mediaByExtension = new Map(Object.entries({
+  jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', gif:'image/gif',
+  webp:'image/webp', heic:'image/heic', heif:'image/heif', avif:'image/avif',
+  m4a:'audio/mp4', mp3:'audio/mpeg', aac:'audio/aac', wav:'audio/wav',
+  ogg:'audio/ogg', opus:'audio/opus', flac:'audio/flac', amr:'audio/amr',
+  mp4:'video/mp4', mov:'video/quicktime', webm:'video/webm', m4v:'video/mp4',
+}))
+export function mediaType(type, name) {
+  if (typeof type !== 'string') return ''
+  if (/^(image|audio|video)\/[\w.+-]+(?:;[^\r\n]*)?$/i.test(type)) return type.toLowerCase()
+  if (type && type !== 'application/octet-stream') return ''
+  const ext = typeof name === 'string' && /\.([a-z0-9]+)$/i.exec(name)
+  return ext ? mediaByExtension.get(ext[1].toLowerCase()) || '' : ''
+}
+
+// Older local backups could contain unnamed binary data. Preserve those
+// bytes as inert blobs. Neither the preview nor the journal renders them.
+function archiveType(item) {
+  return mediaType(item.type, item.name) ||
+    (item.type === 'application/octet-stream' ? item.type : '')
+}
+
 export function blobData(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -364,10 +388,17 @@ export class DiaryStore {
   async backup() {
     if (this.cloud) return api('backup')
     const { included, excludedLocked, excludedUnseen } = backupSelection(await this.list())
-    const records = await Promise.all(included.map(async row => {
-      const { account, personal, revision, sourceId, ...record } = await pack(row)
-      return { ...record, id: sourceId || row.id }
-    }))
+    const records = []
+    for (const row of included) {
+      // Avoid reading every recording and photo in the library concurrently.
+      const media = (row.media || []).map(item => {
+        const type = archiveType(item)
+        if (!type) throw Error('请先检查 '+new Date(row.time).toLocaleDateString()+' 的附件格式，再备份。')
+        return {...item, type}
+      })
+      const { account, personal, revision, sourceId, ...record } = await pack({...row, media})
+      records.push({ ...record, id: sourceId || row.id })
+    }
     return {version:1, records, excludedLocked, excludedUnseen}
   }
   async restore(data) {
@@ -395,13 +426,15 @@ export class DiaryStore {
             typeof f?.data !== 'string' ||
             typeof f.type !== 'string' ||
             (f.name != null && typeof f.name !== 'string') ||
-            !/^(image|audio|video)\//.test(f.type),
+            !archiveType(f),
         )
       )
         throw Error('备份中的记录格式有误')
       if (known.has(row.id) || isGuestExample(row)) continue
       known.add(row.id)
-      const restored = checkedLocalRow(unpack(row))
+      const restored = checkedLocalRow(unpack({
+        ...row, media: row.media.map(item => ({...item,type:archiveType(item)})),
+      }))
       delete restored.locked
       delete restored.favorite
       delete restored.example

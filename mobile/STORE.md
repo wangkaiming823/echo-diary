@@ -9,7 +9,7 @@
 | 填报项 | Apple | 华为 Android | 华为原生鸿蒙 |
 | --- | --- | --- | --- |
 | 名称 | 回声日记 | 回声日记 | 回声日记 |
-| 版本与构建 | 1.0 (1) | 1.0 (1) | 1.0.0 (1) |
+| 当前工程版本与构建 | 1.0 (2) | 1.0 (3) | 1.0.0 (2) |
 | 标识 | com.wangkaiming.echodiary | com.wangkaiming.echodiary | com.wangkaiming.echodiary.next |
 | 设备 | iPhone、iPad | Android 手机 | HarmonyOS 手机 |
 | 建议分类 | 生活方式 | 商务 → 笔记 | 工具 → 手账 |
