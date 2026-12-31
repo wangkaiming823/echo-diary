@@ -16,7 +16,7 @@ PNG = (ROOT / "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
 
 
 class CaptureReportTest(unittest.TestCase):
-    def exercise(self, invalid=False):
+    def exercise(self, invalid=False, slow_setup=False):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
             calls, scenes = [], []
@@ -34,6 +34,9 @@ class CaptureReportTest(unittest.TestCase):
                 nonlocal installed
                 self.assertEqual(udid, "new-simulator")
                 calls.append(action)
+                if slow_setup and action in ("ui", "status_bar"):
+                    self.assertLessEqual(options["timeout"], 20)
+                    raise subprocess.TimeoutExpired(action, options["timeout"])
                 if action == "get_app_container":
                     return str(data) if installed else ""
                 if action == "install":
@@ -64,6 +67,16 @@ class CaptureReportTest(unittest.TestCase):
             self.assertFalse(installed)
             self.assertEqual(len(list(out.glob("iphone/*.png"))), len(item["images"]))
             return item, scenes
+
+    def test_slow_cosmetic_settings_do_not_skip_capture_or_mask_invalid_images(self):
+        item, scenes = self.exercise(slow_setup=True)
+        self.assertEqual(scenes, [1, 2])
+        self.assertEqual(len(item["images"]), 2)
+        self.assertEqual(item["errors"], [])
+        item, scenes = self.exercise(invalid=True, slow_setup=True)
+        self.assertEqual(scenes, [1, 2, 1, 2])
+        self.assertEqual(item["images"], [])
+        self.assertEqual(len(item["errors"]), 2)
 
     def test_cleanup_timeouts_preserve_verified_images_without_retry(self):
         item, scenes = self.exercise()

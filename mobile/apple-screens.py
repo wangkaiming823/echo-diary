@@ -207,9 +207,20 @@ def capture_family(family, app, app_id, out, item, deadline=None):
                 raise
             print("System setup is slow, checking app readiness directly", flush=True)
         print("Booted", model, "in", round(time.monotonic() - started), "seconds", flush=True)
-        sim("ui", udid, "appearance", "light", optional=True)
-        sim("status_bar", udid, "override", "--time", "17:48", "--batteryLevel", "100",
-            "--batteryState", "charged", "--wifiBars", "3", optional=True)
+        # Cosmetic overrides can hang on a freshly booted simulator. Keep the
+        # system defaults in that case, then require the usual READY and PNG checks.
+        for setup in [
+            ("ui", udid, "appearance", "light"),
+            ("status_bar", udid, "override", "--time", "17:48", "--batteryLevel", "100",
+             "--batteryState", "charged", "--wifiBars", "3"),
+        ]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 120:
+                break
+            try:
+                sim(*setup, timeout=min(20, remaining - 120))
+            except (subprocess.TimeoutExpired, RuntimeError) as exc:
+                warn(f"{family} optional {setup[0]} override skipped", exc)
         pending = list(range(1, len(SCENES) + 1))
         # Retry only failed scenes once, after the device has warmed up.
         # Every retry uses a fresh bundle, install and unique READY marker.
