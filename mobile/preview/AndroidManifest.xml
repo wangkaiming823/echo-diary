@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
- package="com.wangkaiming.echodiary.preview" android:versionCode="11" android:versionName="1.9.1-preview">
+ package="com.wangkaiming.echodiary.preview" android:versionCode="12" android:versionName="1.9.2-preview">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <application android:label="回声日记体验版" android:icon="@drawable/cloud" android:allowBackup="false"
