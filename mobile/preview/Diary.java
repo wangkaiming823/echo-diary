@@ -25,6 +25,7 @@ public class Diary extends Activity {
 
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
+    if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
     getSystemService(NotificationManager.class).createNotificationChannel(
       new NotificationChannel(CHANNEL,"胶囊到期",NotificationManager.IMPORTANCE_DEFAULT));
     web=new WebView(this);
@@ -121,7 +122,8 @@ public class Diary extends Activity {
             } else finishCall(id,getSystemService(NotificationManager.class).areNotificationsEnabled());
           });
         } else if(method.equals("schedule")){
-          JSONArray dates=new JSONArray(data);
+          JSONArray dates=getSystemService(NotificationManager.class).areNotificationsEnabled()
+              ? new JSONArray(data) : new JSONArray();
           AlarmManager alarms=getSystemService(AlarmManager.class);
           for(int i=0;i<20;i++){
             PendingIntent p=PendingIntent.getBroadcast(Diary.this,i,new Intent(Diary.this,Due.class).putExtra("id",i),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);

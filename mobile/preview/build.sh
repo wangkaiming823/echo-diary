@@ -8,7 +8,21 @@ cp ../../harmony/AppScope/resources/base/media/app_icon.png res/drawable/cloud.p
 javac --release 8 -Xlint:-options -encoding UTF-8 -classpath android.jar -d classes ../../preview/Diary.java
 java -cp r8.jar com.android.tools.r8.D8 --min-api 26 --lib android.jar --output . classes/com/wangkaiming/echodiary/preview/*.class
 ./aapt2 compile --dir res -o res.zip
-./aapt2 link -I android.jar --manifest ../../preview/AndroidManifest.xml -A ../../harmony/entry/src/main/resources/rawfile -o unsigned.apk res.zip
+# Keep Android WebView compatibility code and the preview's own native bridge.
+assets=$(mktemp -d)
+trap 'rm -rf "$assets"' EXIT
+cp -R ../../www/. "$assets/"
+rm "$assets/bridge.js"
+cp ../../device.js "$assets/device.js"
+node - "$assets/index.html" <<'NODE'
+const fs = require('node:fs')
+const file = process.argv[2]
+const html = fs.readFileSync(file,'utf8')
+const tag = 'data-bridge-src="./bridge.js"'
+if (!html.includes(tag) || !html.includes('./webview-compat.js')) throw Error('Check Android preview assets')
+fs.writeFileSync(file,html.replace(tag,'data-bridge-src="./device.js"'))
+NODE
+./aapt2 link -I android.jar --manifest ../../preview/AndroidManifest.xml -A "$assets" -o unsigned.apk res.zip
 zip -q unsigned.apk classes.dex
 umask 077
 if ! test -f preview.pass; then openssl rand -hex 32 >preview.pass; fi

@@ -62,8 +62,13 @@ globalThis.echoDevice = {
     queue = queue.catch(() => {}).then(async () => {
       const pending = await alerts.getPending()
       if (pending.notifications.length) await alerts.cancel(pending)
+      // Both native plugins can prompt on schedule(). Only the explicit
+      // enable action above may ask. Cancellation must work after revocation.
+      if (!dates.length || (await alerts.checkPermissions()).display !== 'granted') return
       const notifications = dates.filter(t => t > Date.now()).map((t,i) => ({
-        id: i+1, title: '回声日记', body: '有一颗胶囊到时间了', schedule: { at: new Date(t) }
+        id: i+1, title: '回声日记', body: '有一颗胶囊到时间了', schedule: { at: new Date(t) },
+        // Android defaults to exact alarms, which can open system settings.
+        isExactNotification: false
       }))
       if (notifications.length) await alerts.schedule({ notifications })
     })

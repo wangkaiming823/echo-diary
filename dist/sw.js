@@ -22,7 +22,7 @@ const preview = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostn
   self.location.search === '?shell=1'
 if (self.location.hostname === 'echo-diary-steel.vercel.app' || preview) {
   const prefix = 'echo-diary-shell-'
-  const cacheName = prefix + 'v10'
+  const cacheName = prefix + 'v11'
   const paths = new Set([
     '/garden.js','/garden-scene.js','/garden-model.js','/garden.css','/profile.css','/botany.js','/visitors.js','/bouquet.js','/bouquet.css',
     '/threads.js','/memory-view.js','/companion-memory.js','/companion-ai.js','/companion.css','/device-companion.js','/life-review.js','/life-review.css','/care-push.js',
